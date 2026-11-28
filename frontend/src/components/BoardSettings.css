@@ -1,0 +1,77 @@
+.board-settings {
+  display: grid;
+  gap: 1.25rem;
+  min-width: min(36rem, 80vw);
+}
+
+.board-settings section + section {
+  border-top: 1px solid #d9dde3;
+  padding-top: 1rem;
+}
+
+.board-settings h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.board-settings fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.board-status-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.375rem;
+}
+
+.board-status-list li {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.board-status-list input {
+  flex: 1;
+}
+
+.board-members {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.board-members th,
+.board-members td {
+  text-align: left;
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid #eceff3;
+}
+
+.board-danger {
+  background: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+
+.board-role {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.board-role-badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #e8eefc;
+  color: #1d3f91;
+  font-weight: 600;
+  margin-right: 0.5rem;
+}
+
+.board-settings-button {
+  margin-left: auto;
+}

@@ -31,6 +31,10 @@ type Props = {
   onRetryOrganizations: () => void
   // Staff who have left FLINT remain visible as inactive owners.
   inactiveEmployeeIds: ReadonlySet<string>
+  // Viewers see values as text with no edit, move or status controls.
+  readOnly?: boolean
+  // Archiving is an admin action.
+  canArchive?: boolean
   moving: boolean
   onUpdate: (update: Update) => Promise<void>
   onStatus: (status: string) => Promise<void>
@@ -364,6 +368,8 @@ export default function BoardItemRow({
   organizations,
   onRetryOrganizations,
   inactiveEmployeeIds,
+  readOnly = false,
+  canArchive = true,
   moving,
   onUpdate,
   onStatus,
@@ -399,6 +405,14 @@ export default function BoardItemRow({
     )
   }
   function cell(field: Field, content: React.ReactNode) {
+    if (readOnly)
+      return (
+        <span
+          className={`max-cell-text max-${field === 'priority' ? 'priority-button' : field}`}
+        >
+          {content}
+        </span>
+      )
     return editing === field ? (
       <FieldEditor
         key={field}
@@ -485,6 +499,7 @@ export default function BoardItemRow({
       onDrop={onDrop}
     >
       <td className="max-handle-cell">
+        {!readOnly && (
         <button
           ref={moveButton}
           type="button"
@@ -527,7 +542,8 @@ export default function BoardItemRow({
         >
           ⠿
         </button>
-        {moveOpen && (
+        )}
+        {moveOpen && !readOnly && (
           <WorkspaceDialog
             title={`Move ${item.title}`}
             busy={moving}
@@ -676,6 +692,7 @@ export default function BoardItemRow({
           itemTitle={item.title}
           status={item.status}
           statuses={statuses}
+          canEdit={!readOnly}
           onChange={onStatus}
         />
       </td>
@@ -695,7 +712,7 @@ export default function BoardItemRow({
           className="max-attention"
           type="checkbox"
           checked={pendingAttention ?? item.attention}
-          disabled={savingAttention}
+          disabled={savingAttention || readOnly}
           onChange={(e) => void attention(e.target.checked)}
           aria-label={`Attention for ${item.title}`}
         />
@@ -709,6 +726,7 @@ export default function BoardItemRow({
             Retry attention
           </button>
         )}
+        {canArchive && (
         <button
           type="button"
           aria-label={`Archive ${item.title}`}
@@ -720,7 +738,8 @@ export default function BoardItemRow({
         >
           Archive
         </button>
-        {archiveOpen && (
+        )}
+        {archiveOpen && canArchive && (
           <WorkspaceDialog
             title={`Archive ${item.title}`}
             busy={archiving}

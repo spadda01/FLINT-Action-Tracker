@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event'
 import BoardWorkspace from './BoardWorkspace'
 import type { ActionItem } from '../services/actionItemService'
 
+// These tests cover workspace behaviour for a board admin.
+const ADMIN_PERMISSIONS = { canEditItems: true, canManageSections: true, canManageStatuses: true, canManageSettings: true, canManageMembers: true, canArchive: true }
+
 // Fictional mock companies only; no FLINT data.
 const companies = [
   { id: 'CO001', name: 'Example Structural Engineering' },
@@ -82,7 +85,7 @@ beforeEach(() => {
 })
 
 async function openWorkspace() {
-  render(<BoardWorkspace boardId="project-1" />)
+  render(<BoardWorkspace boardId="project-1" permissions={ADMIN_PERMISSIONS} />)
   await screen.findByRole('button', { name: 'Edit title for Confirm equipment' })
 }
 

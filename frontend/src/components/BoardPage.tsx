@@ -1,7 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Board } from '../boards'
 import { BoardRequestError, loadBoard } from '../services/boardService'
+import {
+  READ_ONLY_PERMISSIONS,
+  ROLE_LABELS,
+  ROLE_SUMMARIES,
+  loadBoardAccess,
+  type BoardAccess,
+} from '../services/boardRoleService'
 import BoardWorkspace from './BoardWorkspace'
+import './BoardSettings.css'
 
 type BoardPageProps = {
   boardId: string
@@ -14,6 +22,10 @@ function BoardPage({ boardId, onOpened }: BoardPageProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [attempt, setAttempt] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
+  const [access, setAccess] = useState<BoardAccess | null>(null)
+  const [accessError, setAccessError] = useState('')
+  const [accessAttempt, setAccessAttempt] = useState(0)
+  const [archived, setArchived] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -60,6 +72,34 @@ function BoardPage({ boardId, onOpened }: BoardPageProps) {
     }
   }, [board])
 
+  // The role decides which controls appear. The server checks it again on
+  // every change, so a stale role can only hide controls, never grant them.
+  const boardLoadedId = board?.id
+  useEffect(() => {
+    if (!boardLoadedId) return
+    let active = true
+    loadBoardAccess(boardLoadedId)
+      .then((result) => {
+        if (active) {
+          setAccess(result)
+          setAccessError('')
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAccess(null)
+          setAccessError(
+            'Unable to load your role for this board. It is shown read-only until your role loads.',
+          )
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [boardLoadedId, accessAttempt])
+
+  const refreshAccess = useCallback(() => setAccessAttempt((n) => n + 1), [])
+
   return (
     <>
       {isLoading ? (
@@ -75,6 +115,13 @@ function BoardPage({ boardId, onOpened }: BoardPageProps) {
           >
             Retry
           </button>
+        </section>
+      ) : archived ? (
+        <section className="board-workspace" aria-label="Board archived">
+          <p role="status">Board archived. Members will no longer see it.</p>
+          <a className="boards-back" href="#/">
+            Back to boards
+          </a>
         </section>
       ) : (
         board && (
@@ -93,6 +140,22 @@ function BoardPage({ boardId, onOpened }: BoardPageProps) {
             <p className="max-board-subtitle">
               {board.type} Board — Coordination and Follow-up Items
             </p>
+            {access && (
+              <p className="board-role">
+                <span className="board-role-badge">
+                  Your role: {ROLE_LABELS[access.role]}
+                </span>
+                {ROLE_SUMMARIES[access.role]}
+              </p>
+            )}
+            {accessError && (
+              <p role="alert" className="max-error">
+                {accessError}{' '}
+                <button type="button" onClick={refreshAccess}>
+                  Retry loading role
+                </button>
+              </p>
+            )}
             <nav className="max-board-tabs" aria-label="Board views">
               <button type="button" aria-current="page">
                 Table
@@ -112,7 +175,20 @@ function BoardPage({ boardId, onOpened }: BoardPageProps) {
                 Meeting
               </button>
             </nav>
-            <BoardWorkspace boardId={board.id} />
+            {access || accessError ? (
+              <BoardWorkspace
+                boardId={board.id}
+                currentUserId={access?.userId ?? ''}
+                permissions={access?.permissions ?? READ_ONLY_PERMISSIONS}
+                onBoardRenamed={(name) =>
+                  setBoard((current) => (current ? { ...current, name } : current))
+                }
+                onBoardArchived={() => setArchived(true)}
+                onAccessChanged={refreshAccess}
+              />
+            ) : (
+              <p role="status">Checking your board role…</p>
+            )}
 
           </section>
         )

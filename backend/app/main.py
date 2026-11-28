@@ -29,8 +29,20 @@ from app.schemas.action_item import (
     ArchiveItemRequest,
     ArchivedActionItemsResponse,
 )
-from app.adapters.board_sections import WORKSPACE_LOCK, ensure_section
+from app.adapters.board_sections import (
+    WORKSPACE_LOCK,
+    ensure_section,
+    list_sections,
+    section_name,
+)
 from app.api.workspace import router as workspace_router
+from app.api.board_roles import router as board_roles_router
+from app.api.board_permissions import (
+    BoardContext,
+    check_permission,
+    require_board_permission,
+)
+from app.services.board_roles import BoardAction
 from app.api.employees import get_employee_directory, router as employees_router
 from app.services.employee_directory import EmployeeDirectory, OwnerAssignmentError
 from app.services.status_service import (
@@ -42,7 +54,6 @@ from app.adapters.interfaces import CompanyAdapter
 from app.services.board_access import (
     MOCK_EMPLOYEE_IDS,
     can_open_created_board,
-    is_board_admin,
 )
 from app.services.item_history_service import item_history_service
 
@@ -150,6 +161,7 @@ def has_board_access(
 app.include_router(boards_router, dependencies=[Depends(get_current_user_id)])
 app.include_router(item_status_router)
 app.include_router(employees_router)
+app.include_router(board_roles_router)
 
 
 @app.get("/api/me")
@@ -243,14 +255,17 @@ def get_board_items(
 def create_board_item(
     board_id: str,
     new_item: ActionItemCreate,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    context: BoardContext = Depends(require_board_permission(BoardAction.EDIT_ITEMS)),
     status_service: StatusService = Depends(get_status_service),
     companies: CompanyAdapter = Depends(get_company_adapter),
     directory: EmployeeDirectory = Depends(get_employee_directory),
 ) -> ActionItem:
-    require_board_access(board_id, user_id, repository, service)
+    user_id = context.user_id
+    # Naming a new section would create it, which only section managers may do.
+    if section_name(new_item.section) not in {
+        section["name"] for section in list_sections(board_id)
+    }:
+        check_permission(context, BoardAction.MANAGE_SECTIONS)
     validate_owner_organizations(new_item.owners, companies)
 
     if not new_item.title.strip():
@@ -288,15 +303,13 @@ def update_board_item_target(
     board_id: str,
     item_id: int,
     update: ActionItemUpdate,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    context: BoardContext = Depends(require_board_permission(BoardAction.EDIT_ITEMS)),
     status_service: StatusService = Depends(get_status_service),
     companies: CompanyAdapter = Depends(get_company_adapter),
     directory: EmployeeDirectory = Depends(get_employee_directory),
 ) -> ActionItem:
-    # Verify board access before allowing an update.
-    require_board_access(board_id, user_id, repository, service)
+    # Board access and the editor role are checked by the dependency.
+    user_id = context.user_id
 
     # Validate every requested value before changing any shared item state.
     if update.priority is not None:
@@ -355,16 +368,13 @@ def update_board_item_target(
 )
 def get_archived_board_items(
     board_id: str,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    context: BoardContext = Depends(require_board_permission(BoardAction.VIEW)),
 ) -> ArchivedActionItemsResponse:
-    require_board_access(board_id, user_id, repository, service)
     with WORKSPACE_LOCK:
         archived_items = list_mock_archived_action_items(board_id)
     return ArchivedActionItemsResponse(
         archivedItems=archived_items,
-        canRestore=is_board_admin(board_id, user_id, service),
+        canRestore=context.can(BoardAction.ARCHIVE),
     )
 
 
@@ -376,11 +386,9 @@ def archive_board_item(
     board_id: str,
     item_id: int,
     data: ArchiveItemRequest,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    context: BoardContext = Depends(require_board_permission(BoardAction.ARCHIVE)),
 ) -> ActionItem:
-    require_board_access(board_id, user_id, repository, service)
+    user_id = context.user_id
     with WORKSPACE_LOCK:
         record = archive_mock_action_item(
             board_id,
@@ -401,16 +409,9 @@ def archive_board_item(
 def restore_board_item(
     board_id: str,
     item_id: int,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    context: BoardContext = Depends(require_board_permission(BoardAction.ARCHIVE)),
 ) -> ActionItem:
-    require_board_access(board_id, user_id, repository, service)
-    if not is_board_admin(board_id, user_id, service):
-        raise HTTPException(
-            status_code=403,
-            detail="Only a board admin can restore archived items.",
-        )
+    user_id = context.user_id
     with WORKSPACE_LOCK:
         item = restore_mock_action_item(
             board_id,

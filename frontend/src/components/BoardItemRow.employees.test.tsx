@@ -5,6 +5,9 @@ import BoardWorkspace from './BoardWorkspace'
 import type { ActionItem } from '../services/actionItemService'
 import type { Employee } from '../types/employee'
 
+// These tests cover workspace behaviour for a board admin.
+const ADMIN_PERMISSIONS = { canEditItems: true, canManageSections: true, canManageStatuses: true, canManageSettings: true, canManageMembers: true, canArchive: true }
+
 // AT-138: assigning FLINT staff from the owner editor, through the workspace
 // and services, with only fetch replaced.
 
@@ -67,14 +70,14 @@ function ownersCell() {
 }
 
 async function openOwnerEditor() {
-    render(<BoardWorkspace boardId="project-1" />)
+    render(<BoardWorkspace boardId="project-1" permissions={ADMIN_PERMISSIONS} />)
     await userEvent.click(await screen.findByRole('button', { name: /Edit owners for/ }))
     return screen.getByRole('combobox', { name: 'Add FLINT staff to Confirm material delivery' })
 }
 
 describe('Assigning FLINT staff as owners', () => {
     it('marks an owner who has left FLINT as inactive', async () => {
-        render(<BoardWorkspace boardId="project-1" />)
+        render(<BoardWorkspace boardId="project-1" permissions={ADMIN_PERMISSIONS} />)
 
         await waitFor(() => expect(ownersCell()).toHaveTextContent(/Dana Whitfield.*Inactive/))
         expect(ownersCell()).not.toHaveTextContent('James Ortiz Inactive')
@@ -84,7 +87,7 @@ describe('Assigning FLINT staff as owners', () => {
 
     it('still shows owner names when the inactive lookup fails', async () => {
         lookupFails = true
-        render(<BoardWorkspace boardId="project-1" />)
+        render(<BoardWorkspace boardId="project-1" permissions={ADMIN_PERMISSIONS} />)
 
         await waitFor(() => {
             expect(ownersCell()).toHaveTextContent('James Ortiz')

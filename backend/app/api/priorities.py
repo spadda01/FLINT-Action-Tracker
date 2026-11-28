@@ -4,7 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.adapters.boards import BoardRepository, MockBoardRepository
+from app.api.board_permissions import check_permission, context_for
 from app.api.boards import get_board_service
+from app.services.board_roles import BoardAction
 from app.services.board_access import can_access_board
 from app.services.board_service import BoardService
 from app.adapters.mock_action_items import MOCK_ACTION_ITEMS, MockActionItemRepository
@@ -80,6 +82,8 @@ def update_item_priority(
 ):
     if not can_access_board(board_id, user_id, repository, service):
         raise HTTPException(status_code=403, detail="Access denied")
+    # Changing priority is an item edit: editors and admins only.
+    check_permission(context_for(board_id, user_id, service), BoardAction.EDIT_ITEMS)
 
     try:
         priority_service.validate_priority(data.priority)

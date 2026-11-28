@@ -35,11 +35,34 @@ class StatusService:
         # Requests run on separate threads. Only one status change at a time,
         # so each history entry's old status is the one the last change saved.
         self._change_lock = Lock()
+        # Status lists a board admin has saved; other boards use the defaults.
+        self.board_statuses = {}
 
-    # Every board uses the default list for now; this is where a board's
-    # own status list would be looked up once boards can configure one.
     def statuses_for_board(self, board_id):
-        return list(DEFAULT_STATUSES)
+        return list(self.board_statuses.get(board_id, DEFAULT_STATUSES))
+
+    def set_statuses(self, board_id, statuses, items_in_use):
+        """Replace a board's status list. items_in_use: statuses items use now."""
+        cleaned = [status.strip() for status in statuses]
+        if not cleaned:
+            raise StatusValidationError("Keep at least one status on the board.")
+        if any(not status for status in cleaned):
+            raise StatusValidationError("Status names cannot be blank.")
+        if any(len(status) > 50 for status in cleaned):
+            raise StatusValidationError("Status names must be 50 characters or fewer.")
+        folded = [status.casefold() for status in cleaned]
+        if len(set(folded)) != len(folded):
+            raise StatusValidationError("Each status can appear only once.")
+        removed_in_use = sorted(set(items_in_use) - set(cleaned))
+        if removed_in_use:
+            raise StatusValidationError(
+                "Move items off these statuses before removing them: "
+                + ", ".join(removed_in_use)
+                + "."
+            )
+        with self._change_lock:
+            self.board_statuses[board_id] = cleaned
+        return list(cleaned)
 
     def get_item(self, board_id, item_id):
         item = self.items.get_item(board_id, item_id)

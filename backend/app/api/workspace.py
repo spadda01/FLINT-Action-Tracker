@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.board_permissions import BoardContext, require_board_permission
 from app.api.item_status import require_board_member
+from app.services.board_roles import BoardAction
 from app.adapters.board_sections import (
     MOCK_SECTIONS,
     WORKSPACE_LOCK,
@@ -51,7 +53,13 @@ def validate_name(board_id: str, value: str, exclude_id: str | None = None):
     return name
 
 
-@router.post("/sections", status_code=201)
+can_manage_sections = require_board_permission(BoardAction.MANAGE_SECTIONS)
+can_edit_items = require_board_permission(BoardAction.EDIT_ITEMS)
+
+
+@router.post(
+    "/sections", status_code=201, dependencies=[Depends(can_manage_sections)]
+)
 def add_section(board_id: str, data: SectionInput):
     from uuid import uuid4
 
@@ -62,7 +70,7 @@ def add_section(board_id: str, data: SectionInput):
         return dict(section)
 
 
-@router.put("/sections/order")
+@router.put("/sections/order", dependencies=[Depends(can_manage_sections)])
 def reorder_sections(board_id: str, data: SectionOrder):
     with WORKSPACE_LOCK:
         sections = list_sections(board_id)
@@ -80,8 +88,9 @@ def rename_section(
     board_id: str,
     section_id: str,
     data: SectionInput,
-    user_id: str = Depends(require_board_member),
+    context: BoardContext = Depends(can_manage_sections),
 ):
+    user_id = context.user_id
     with WORKSPACE_LOCK:
         list_sections(board_id)
         section = next(
@@ -112,8 +121,9 @@ def move_item(
     board_id: str,
     item_id: int,
     data: ItemMove,
-    user_id: str = Depends(require_board_member),
+    context: BoardContext = Depends(can_edit_items),
 ):
+    user_id = context.user_id
     with WORKSPACE_LOCK:
         sections = list_sections(board_id)
         destination = next((s for s in sections if s["id"] == data.sectionId), None)

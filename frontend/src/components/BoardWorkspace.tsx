@@ -47,6 +47,8 @@ import BoardItemDialog from './BoardItemDialog'
 import BoardItemRow from './BoardItemRow'
 import { getOwnerType } from '../services/ownerTypes'
 import WorkspaceDialog from './WorkspaceDialog'
+import BoardSettingsDialog from './BoardSettingsDialog'
+import type { BoardPermissions } from '../services/boardRoleService'
 import './BoardWorkspace.css'
 
 type Filter = {
@@ -64,7 +66,28 @@ const EMPTY_FILTER: Filter = {
     sort: '',
 }
 
-export default function BoardWorkspace({ boardId }: { boardId: string }) {
+type BoardWorkspaceProps = {
+    boardId: string
+    // What the signed-in user's board role allows. The server enforces the
+    // same rules; these only decide which controls are shown.
+    permissions: BoardPermissions
+    currentUserId?: string
+    onBoardRenamed?: (name: string) => void
+    onBoardArchived?: () => void
+    onAccessChanged?: () => void
+}
+
+export default function BoardWorkspace({
+    boardId,
+    permissions,
+    currentUserId = '',
+    onBoardRenamed,
+    onBoardArchived,
+    onAccessChanged,
+}: BoardWorkspaceProps) {
+    const canEdit = permissions.canEditItems
+    const canManageSections = permissions.canManageSections
+    const [settingsOpen, setSettingsOpen] = useState(false)
     const [items, setItems] = useState<ActionItem[]>([])
     const [sections, setSections] = useState<Section[]>([])
     const [priorities, setPriorities] = useState<PriorityLevel[]>([])
@@ -351,6 +374,7 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
     }
     function dragOver(event: DragEvent, beforeId: number | null) {
         if (
+            !canEdit ||
             orderingRestricted ||
             moving ||
             !Array.from(event.dataTransfer.types).includes('application/x-flint-item')
@@ -507,13 +531,15 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                         ? ' •'
                         : ''}
                 </button>
-                <button
-                    type="button"
-                    className="max-primary max-add-button"
-                    onClick={() => setAdding(true)}
-                >
-                    + Add item
-                </button>
+                {canEdit && (
+                    <button
+                        type="button"
+                        className="max-primary max-add-button"
+                        onClick={() => setAdding(true)}
+                    >
+                        + Add item
+                    </button>
+                )}
                 <button
                     type="button"
                     onClick={() => {
@@ -524,8 +550,44 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                 >
                     Archived items
                 </button>
+                {permissions.canManageSettings && (
+                    <button
+                        type="button"
+                        className="board-settings-button"
+                        aria-haspopup="dialog"
+                        onClick={() => setSettingsOpen(true)}
+                    >
+                        Board settings
+                    </button>
+                )}
             </div>
-            {orderingRestricted && (
+            {!canEdit && (
+                <p className="max-view-notice">
+                    View only. Your role on this board cannot change items.
+                </p>
+            )}
+            {settingsOpen && (
+                <BoardSettingsDialog
+                    boardId={boardId}
+                    currentUserId={currentUserId}
+                    statuses={statuses}
+                    onStatusesSaved={(next) => {
+                        setStatuses(next)
+                        setNotice('Status list saved.')
+                    }}
+                    onRenamed={(name) => onBoardRenamed?.(name)}
+                    onArchived={() => {
+                        setSettingsOpen(false)
+                        onBoardArchived?.()
+                    }}
+                    onAccessChanged={() => {
+                        setSettingsOpen(false)
+                        onAccessChanged?.()
+                    }}
+                    onClose={() => setSettingsOpen(false)}
+                />
+            )}
+            {orderingRestricted && canEdit && (
                 <p className="max-view-notice">
                     Search, filters or sorting are active.{' '}
                     <button
@@ -620,7 +682,9 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
             </span>
             {items.length === 0 && (
                 <p className="max-empty">
-                    No action items found. Add the first item below.
+                    {canEdit
+                        ? 'No action items found. Add the first item below.'
+                        : 'No action items on this board yet.'}
                 </p>
             )}
             {items.length > 0 && visibleItems.length === 0 && (
@@ -663,6 +727,7 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                                 {rows.length} of {sectionItems.length}{' '}
                                 {sectionItems.length === 1 ? 'item' : 'items'}
                             </span>
+                            {canManageSections && (
                             <div className="max-section-actions">
                                 <button
                                     aria-label={`Rename ${section.name}`}
@@ -693,6 +758,7 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                                     ↓
                                 </button>
                             </div>
+                            )}
                         </div>
                         <div
                             id={`section-${section.id}`}
@@ -729,7 +795,9 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                                                 <td colSpan={7} className="max-empty">
                                                     {sectionItems.length
                                                         ? 'No matching items'
-                                                        : 'No items — drag an item here or add one below.'}
+                                                        : canEdit
+                                                            ? 'No items — drag an item here or add one below.'
+                                                            : 'No items in this section.'}
                                                 </td>
                                             </tr>
                                         )}
@@ -749,6 +817,8 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                                                     setOrganizationAttempt((n) => n + 1)
                                                 }
                                                 inactiveEmployeeIds={inactiveEmployeeIds}
+                                                readOnly={!canEdit}
+                                                canArchive={permissions.canArchive}
                                                 moving={moving || orderingRestricted}
                                                 onUpdate={(changes) => update(item, changes)}
                                                 onStatus={(next) => status(item, next)}
@@ -763,6 +833,7 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                                     </tbody>
                                 </table>
                             </div>
+                            {canEdit && (
                             <form
                                 className="max-quick-entry"
                                 onSubmit={(event) => void quickAdd(event, section)}
@@ -800,22 +871,25 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                                     </p>
                                 )}
                             </form>
+                            )}
                         </div>
                     </section>
                 )
             })}
-            <button
-                type="button"
-                className="max-add-section"
-                onClick={() => {
-                    setSectionName('')
-                    setSectionError('')
-                    setSectionEditor('new')
-                }}
-            >
-                + Add section
-            </button>
-            {adding && (
+            {canManageSections && (
+                <button
+                    type="button"
+                    className="max-add-section"
+                    onClick={() => {
+                        setSectionName('')
+                        setSectionError('')
+                        setSectionEditor('new')
+                    }}
+                >
+                    + Add section
+                </button>
+            )}
+            {adding && canEdit && (
                 <BoardItemDialog
                     sections={sections}
                     priorities={priorities}
@@ -946,7 +1020,7 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                     </form>
                 </WorkspaceDialog>
             )}
-            {sectionEditor && (
+            {sectionEditor && canManageSections && (
                 <WorkspaceDialog
                     title={sectionEditor === 'new' ? 'Add section' : 'Rename section'}
                     busy={sectionSaving}

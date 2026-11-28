@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
+from app.api.board_permissions import BoardContext, require_board_permission
 from app.api.boards import get_board_service
+from app.services.board_roles import BoardAction
 from app.db.item_status_repository import (
     InMemoryActionItemStore,
     InMemoryStatusHistoryStore,
@@ -66,9 +68,11 @@ def change_item_status(
     board_id: str,
     item_id: int,
     data: StatusChangeRequest,
-    user_id: str = Depends(require_board_member),
+    # Changing an item's status is an item edit: editors and admins only.
+    context: BoardContext = Depends(require_board_permission(BoardAction.EDIT_ITEMS)),
     service: StatusService = Depends(get_status_service),
 ):
+    user_id = context.user_id
     try:
         with WORKSPACE_LOCK:
             result = service.change_status(board_id, item_id, data.status, user_id)

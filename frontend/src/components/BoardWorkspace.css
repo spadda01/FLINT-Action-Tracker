@@ -177,6 +177,16 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* Read-only cells keep the button layout without looking clickable. */
+.max-cell-text {
+  display: block;
+  color: #17324d;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.max-cell-text.max-owners {
+  font-size: 12px;
+}
 .max-cell-button:hover {
   border-bottom-color: #006098;
 }
