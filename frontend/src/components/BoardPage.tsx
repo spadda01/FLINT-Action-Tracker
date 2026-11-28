@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Board } from '../boards'
 import { BoardRequestError, loadBoard } from '../services/boardService'
 import BoardWorkspace from './BoardWorkspace'
+import ManageBoardMembers from './ManageBoardMembers'
 
 type BoardPageProps = {
   boardId: string
@@ -112,6 +113,7 @@ function BoardPage({ boardId, onOpened }: BoardPageProps) {
                 Meeting
               </button>
             </nav>
+            <ManageBoardMembers key={board.id} boardId={board.id} />
             <BoardWorkspace boardId={board.id} />
 
           </section>

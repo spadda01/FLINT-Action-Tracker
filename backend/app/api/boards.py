@@ -97,3 +97,28 @@ def update_board_members(
             status_code=422,
             content={"errors": error.errors},
         )
+
+
+@router.get("/boards/{board_id}/members")
+def get_board_members(
+    board_id: str,
+    service: BoardService = Depends(get_board_service),
+):
+    from app.services.board_access import is_board_admin
+
+    user_id = _current_user_id()
+    board = service.get_board(board_id)
+
+    if board is None:
+        return JSONResponse(
+            status_code=404,
+            content={"detail": "Board not found."},
+        )
+
+    if not is_board_admin(board_id, user_id, service):
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Only a board admin can manage board members."},
+        )
+
+    return board["members"]
