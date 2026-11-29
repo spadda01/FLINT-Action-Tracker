@@ -40,9 +40,21 @@ from app.services.status_service import (
     StatusValidationError,
 )
 from app.adapters.interfaces import CompanyAdapter
+from app.adapters.board_sections import list_sections, section_name
+from app.api.board_roles import (
+    current_board_access,
+    require_action,
+    router as board_roles_router,
+)
 from app.services.board_access import (
     can_open_created_board,
     is_board_admin,
+)
+from app.services.board_roles import (
+    EDIT_ITEMS,
+    MANAGE_ARCHIVE,
+    MANAGE_SECTIONS,
+    BoardAccess,
 )
 from app.services.item_history_service import item_history_service
 
@@ -50,6 +62,7 @@ app = FastAPI(title="FLINT Action Tracker API")
 app.include_router(auth_router)
 app.include_router(priorities_router)
 app.include_router(workspace_router)
+app.include_router(board_roles_router)
 services = create_services()
 
 
@@ -231,19 +244,25 @@ def get_board_items(
     return get_mock_action_items(board_id)
 
 
-# create an action item on a board the current user can access
+# create an action item on a board where the user's role allows editing items
 @app.post("/api/boards/{board_id}/items", response_model=ActionItem, status_code=201)
 def create_board_item(
     board_id: str,
     new_item: ActionItemCreate,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    access: BoardAccess = Depends(require_action(EDIT_ITEMS)),
     status_service: StatusService = Depends(get_status_service),
     companies: CompanyAdapter = Depends(get_company_adapter),
     directory: EmployeeDirectory = Depends(get_employee_directory),
 ) -> ActionItem:
-    require_board_access(board_id, user_id, repository, service)
+    user_id = access.user_id
+    # Naming a new section on an item creates it, so that needs section rights.
+    if not access.can(MANAGE_SECTIONS) and section_name(new_item.section) not in {
+        section["name"] for section in list_sections(board_id)
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail="Your board role doesn't allow adding sections. Choose an existing section.",
+        )
     validate_owner_organizations(new_item.owners, companies)
 
     if not new_item.title.strip():
@@ -281,15 +300,13 @@ def update_board_item_target(
     board_id: str,
     item_id: int,
     update: ActionItemUpdate,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    access: BoardAccess = Depends(require_action(EDIT_ITEMS)),
     status_service: StatusService = Depends(get_status_service),
     companies: CompanyAdapter = Depends(get_company_adapter),
     directory: EmployeeDirectory = Depends(get_employee_directory),
 ) -> ActionItem:
-    # Verify board access before allowing an update.
-    require_board_access(board_id, user_id, repository, service)
+    # require_action has confirmed the user's role allows editing items.
+    user_id = access.user_id
 
     # Validate every requested value before changing any shared item state.
     if update.priority is not None:
@@ -349,11 +366,9 @@ def update_board_item_target(
 )
 def reset_board_attention(
     board_id: str,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    access: BoardAccess = Depends(require_action(EDIT_ITEMS)),
 ) -> AttentionResetResult:
-    require_board_access(board_id, user_id, repository, service)
+    user_id = access.user_id
 
     cleared = []
     with WORKSPACE_LOCK:
@@ -379,16 +394,14 @@ def reset_board_attention(
 )
 def get_archived_board_items(
     board_id: str,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    # Every member, including viewers, can review archive records.
+    access: BoardAccess = Depends(current_board_access),
 ) -> ArchivedActionItemsResponse:
-    require_board_access(board_id, user_id, repository, service)
     with WORKSPACE_LOCK:
         archived_items = list_mock_archived_action_items(board_id)
     return ArchivedActionItemsResponse(
         archivedItems=archived_items,
-        canRestore=is_board_admin(board_id, user_id, service),
+        canRestore=access.can(MANAGE_ARCHIVE),
     )
 
 
@@ -400,11 +413,9 @@ def archive_board_item(
     board_id: str,
     item_id: int,
     data: ArchiveItemRequest,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    access: BoardAccess = Depends(require_action(MANAGE_ARCHIVE)),
 ) -> ActionItem:
-    require_board_access(board_id, user_id, repository, service)
+    user_id = access.user_id
     with WORKSPACE_LOCK:
         record = archive_mock_action_item(
             board_id,
@@ -425,16 +436,9 @@ def archive_board_item(
 def restore_board_item(
     board_id: str,
     item_id: int,
-    user_id: str = Depends(get_current_user_id),
-    repository: BoardRepository = Depends(get_board_repository),
-    service: BoardService = Depends(get_board_service),
+    access: BoardAccess = Depends(require_action(MANAGE_ARCHIVE)),
 ) -> ActionItem:
-    require_board_access(board_id, user_id, repository, service)
-    if not is_board_admin(board_id, user_id, service):
-        raise HTTPException(
-            status_code=403,
-            detail="Only a board admin can restore archived items.",
-        )
+    user_id = access.user_id
     with WORKSPACE_LOCK:
         item = restore_mock_action_item(
             board_id,
@@ -457,12 +461,16 @@ def home():
     return {"message": "FLINT Action Tracker API is running"}
 
 
-@app.get("/api/projects", dependencies=[Depends(get_current_user_id), Depends(check_access)])
+@app.get(
+    "/api/projects", dependencies=[Depends(get_current_user_id), Depends(check_access)]
+)
 def get_projects():
     return services["projects"].get_projects()
 
 
-@app.get("/api/employees", dependencies=[Depends(get_current_user_id), Depends(check_access)])
+@app.get(
+    "/api/employees", dependencies=[Depends(get_current_user_id), Depends(check_access)]
+)
 def get_employees():
     return services["employees"].get_employees()
 
@@ -472,11 +480,16 @@ def get_groups():
     return services["groups"].get_groups()
 
 
-@app.get("/api/organizations", dependencies=[Depends(get_current_user_id), Depends(check_access)])
+@app.get(
+    "/api/organizations",
+    dependencies=[Depends(get_current_user_id), Depends(check_access)],
+)
 def get_organizations():
     return services["organizations"].get_organizations()
 
 
-@app.get("/api/companies", dependencies=[Depends(get_current_user_id), Depends(check_access)])
+@app.get(
+    "/api/companies", dependencies=[Depends(get_current_user_id), Depends(check_access)]
+)
 def get_companies(companies: CompanyAdapter = Depends(get_company_adapter)):
     return companies.get_companies()

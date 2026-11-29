@@ -6,6 +6,7 @@ import type { Board } from './boards'
 import BoardList from './components/BoardList'
 import { searchBoards } from './components/board_search'
 import { openBoard } from './components/navigation'
+import { accessFor } from './test/boardAccess'
 
 const boards: Board[] = [
     {
@@ -151,6 +152,9 @@ test('keyboard selection opens the correct board and records its history', async
 
         if (path.endsWith('/sections')) {
             return json([{ id: 'general', name: 'General' }])
+        }
+        if (path.endsWith('/access')) {
+            return json(accessFor('editor'))
         }
 
         if (path.endsWith('/statuses') || path === '/api/priorities') {

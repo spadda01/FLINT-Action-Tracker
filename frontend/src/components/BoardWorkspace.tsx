@@ -49,6 +49,15 @@ import BoardItemRow from './BoardItemRow'
 import StartNewWeek from './StartNewWeek'
 import { getOwnerType } from '../services/ownerTypes'
 import WorkspaceDialog from './WorkspaceDialog'
+import BoardSettingsDialog from './BoardSettingsDialog'
+import {
+    canOpenBoardSettings,
+    loadBoardAccess,
+    READ_ONLY_ACCESS,
+    ROLE_LABELS,
+    type BoardAccess,
+    type BoardSettings,
+} from '../services/boardRoleService'
 import './BoardWorkspace.css'
 
 type Filter = {
@@ -66,7 +75,23 @@ const EMPTY_FILTER: Filter = {
     sort: '',
 }
 
-export default function BoardWorkspace({ boardId, userId }: { boardId: string; userId: string }) {
+type BoardWorkspaceProps = {
+    boardId: string
+    userId: string
+    onBoardRenamed?: (name: string) => void
+    onBoardArchived?: () => void
+}
+
+export default function BoardWorkspace({
+    boardId,
+    userId,
+    onBoardRenamed,
+    onBoardArchived,
+}: BoardWorkspaceProps) {
+    // AT-88: the signed-in user's role on this board.
+    const [access, setAccess] = useState<BoardAccess>(READ_ONLY_ACCESS)
+    const [accessError, setAccessError] = useState('')
+    const [settingsOpen, setSettingsOpen] = useState(false)
     const [items, setItems] = useState<ActionItem[]>([])
     const [sections, setSections] = useState<Section[]>([])
     const [priorities, setPriorities] = useState<PriorityLevel[]>([])
@@ -124,13 +149,16 @@ export default function BoardWorkspace({ boardId, userId }: { boardId: string; u
             loadSections(boardId),
             getPriorities(),
             loadBoardStatuses(boardId),
+            loadBoardAccess(boardId),
         ])
-            .then(([nextItems, nextSections, nextPriorities, nextStatuses]) => {
+            .then(([nextItems, nextSections, nextPriorities, nextStatuses, nextAccess]) => {
                 if (!active) return
                 setItems(nextItems)
                 setSections(nextSections)
                 setPriorities(nextPriorities)
                 setStatuses(nextStatuses)
+                setAccess(nextAccess)
+                setAccessError('')
             })
             .catch(() => {
                 if (active)
@@ -215,6 +243,24 @@ export default function BoardWorkspace({ boardId, userId }: { boardId: string; u
             )
         return selected
     }, [items, search, filters, priorities, organizations.organizations])
+    const canEdit = access.can.editItems
+    const canManageSections = access.can.manageSections
+
+    // Re-read the user's role after a role or permission change.
+    async function refreshAccess() {
+        try {
+            setAccess(await loadBoardAccess(boardId))
+            setAccessError('')
+        } catch (cause) {
+            // Keep the controls the server last confirmed.
+            setAccessError(
+                cause instanceof Error
+                    ? `${cause.message} Your board permissions may be out of date.`
+                    : 'Unable to refresh your board permissions.',
+            )
+        }
+    }
+
     const orderingRestricted =
         !!search.trim() ||
         filters.attention ||
@@ -354,6 +400,7 @@ export default function BoardWorkspace({ boardId, userId }: { boardId: string; u
     }
     function dragOver(event: DragEvent, beforeId: number | null) {
         if (
+            !canEdit ||
             orderingRestricted ||
             moving ||
             !Array.from(event.dataTransfer.types).includes('application/x-flint-item')
@@ -518,13 +565,15 @@ export default function BoardWorkspace({ boardId, userId }: { boardId: string; u
                         ? ' •'
                         : ''}
                 </button>
-                <button
-                    type="button"
-                    className="max-primary max-add-button"
-                    onClick={() => setAdding(true)}
-                >
-                    + Add item
-                </button>
+                {canEdit && (
+                    <button
+                        type="button"
+                        className="max-primary max-add-button"
+                        onClick={() => setAdding(true)}
+                    >
+                        + Add item
+                    </button>
+                )}
                 <button
                     type="button"
                     onClick={() => {
@@ -535,490 +584,578 @@ export default function BoardWorkspace({ boardId, userId }: { boardId: string; u
                 >
                     Archived items
                 </button>
-                <StartNewWeek
-                    boardId={boardId}
-                    flaggedCount={items.filter((item) => item.attention).length}
-                    onCleared={(clearedIds) => {
-                        // After a reset nothing on the board is flagged, even if an earlier
-                        // attempt cleared them and its reply was lost.
-                        setItems((current) => current.map((item) => ({ ...item, attention: false })))
-                        setNotice(
-                            clearedIds.length
-                                ? `New week started. Cleared ${clearedIds.length} attention ${clearedIds.length === 1 ? 'flag' : 'flags'}.`
-                                : 'New week started. No flags were left to clear.',
-                        )
-                    }}
-                />
-            </div>
-            {orderingRestricted && (
-                <p className="max-view-notice">
-                    Search, filters or sorting are active.{' '}
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setSearch('')
-                            setFilters(EMPTY_FILTER)
+                {access.can.editItems && (
+                    <StartNewWeek
+                        boardId={boardId}
+                        flaggedCount={items.filter((item) => item.attention).length}
+                        onCleared={(clearedIds) => {
+                            // Clear all attention flags after starting a new week.
+                            setItems((current) =>
+                                current.map((item) => ({ ...item, attention: false }))
+                            )
+                            setNotice(
+                                clearedIds.length
+                                    ? `New week started. Cleared ${clearedIds.length} attention ${clearedIds.length === 1 ? 'flag' : 'flags'}.`
+                                    : 'New week started. No flags were left to clear.',
+                            )
                         }}
-                    >
-                        Clear view to move items
+                    />
+                )}
+
+                {canOpenBoardSettings(access) && (
+                    <button type="button" onClick={() => setSettingsOpen(true)}>
+                        Board settings
                     </button>
-                </p>
-            )}
-            {archivedOpen && (
-                <WorkspaceDialog
-                    title="Archived items"
-                    busy={archivedLoading}
-                    onClose={() => setArchivedOpen(false)}
-                >
-                    {archivedLoading ? (
-                        <p role="status">Loading archived items…</p>
-                    ) : archivedLoadError ? (
-                        <>
-                            <p role="alert" className="max-error">
-                                {archivedLoadError}
-                            </p>
-                            <button type="button" onClick={() => void loadArchived()}>
-                                Retry loading archived items
-                            </button>
-                        </>
-                    ) : archivedItems.length === 0 ? (
-                        <p>No archived items.</p>
-                    ) : (
-                        <>
-                            {!canRestore && (
-                                <p className="max-muted">
-                                    Only a board admin can restore archived items.
-                                </p>
-                            )}
-                            {archivedItems.map((record) => (
-                                <article className="max-archived-item" key={record.item.id}>
-                                    <h3>{record.item.title}</h3>
-                                    <p>
-                                        <strong>Reason:</strong> {record.reason}
-                                    </p>
-                                    <p className="max-muted">
-                                        Archived by {record.archivedBy} on{' '}
-                                        {new Date(record.archivedAt).toLocaleString()}
-                                    </p>
-                                    {canRestore && (
-                                        <button
-                                            type="button"
-                                            disabled={restoringIds.includes(record.item.id)}
-                                            onClick={() => void restore(record.item.id)}
-                                        >
-                                            {restoringIds.includes(record.item.id)
-                                                ? 'Restoring…'
-                                                : 'Restore'}
-                                        </button>
-                                    )}
-                                </article>
-                            ))}
-                        </>
-                    )}
-                    {archiveError && (
-                        <p role="alert" className="max-error">
-                            {archiveError}
-                        </p>
-                    )}
-                </WorkspaceDialog>
-            )}
-            {moveError && (
-                <p role="alert" className="max-error">
-                    {moveError}{' '}
-                    {moveRetry && (
-                        <button
-                            onClick={() =>
-                                void move(
-                                    moveRetry.itemId,
-                                    moveRetry.sectionId,
-                                    moveRetry.beforeId,
-                                ).catch((cause) => setMoveError(cause.message))
-                            }
-                        >
-                            Retry move
+                )}
+
+                <span className={`max-role-badge max-role-${access.role}`}>
+                    Your role: {ROLE_LABELS[access.role]}
+                </span>
+            </div >
+            {
+                access.role === 'viewer' && (
+                    <p className="max-view-notice">
+                        You can view this board but not change it. Ask a board admin if
+                        you need edit access.
+                    </p>
+                )
+            }
+            {
+                accessError && (
+                    <p role="alert" className="max-error">
+                        {accessError}{' '}
+                        <button type="button" onClick={() => void refreshAccess()}>
+                            Retry
                         </button>
-                    )}
-                </p>
-            )}
+                    </p>
+                )
+            }
+            {
+                canEdit && orderingRestricted && (
+                    <p className="max-view-notice">
+                        Search, filters or sorting are active.{' '}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSearch('')
+                                setFilters(EMPTY_FILTER)
+                            }}
+                        >
+                            Clear view to move items
+                        </button>
+                    </p>
+                )
+            }
+            {
+                archivedOpen && (
+                    <WorkspaceDialog
+                        title="Archived items"
+                        busy={archivedLoading}
+                        onClose={() => setArchivedOpen(false)}
+                    >
+                        {archivedLoading ? (
+                            <p role="status">Loading archived items…</p>
+                        ) : archivedLoadError ? (
+                            <>
+                                <p role="alert" className="max-error">
+                                    {archivedLoadError}
+                                </p>
+                                <button type="button" onClick={() => void loadArchived()}>
+                                    Retry loading archived items
+                                </button>
+                            </>
+                        ) : archivedItems.length === 0 ? (
+                            <p>No archived items.</p>
+                        ) : (
+                            <>
+                                {!canRestore && (
+                                    <p className="max-muted">
+                                        Only a board admin can restore archived items.
+                                    </p>
+                                )}
+                                {archivedItems.map((record) => (
+                                    <article className="max-archived-item" key={record.item.id}>
+                                        <h3>{record.item.title}</h3>
+                                        <p>
+                                            <strong>Reason:</strong> {record.reason}
+                                        </p>
+                                        <p className="max-muted">
+                                            Archived by {record.archivedBy} on{' '}
+                                            {new Date(record.archivedAt).toLocaleString()}
+                                        </p>
+                                        {canRestore && (
+                                            <button
+                                                type="button"
+                                                disabled={restoringIds.includes(record.item.id)}
+                                                onClick={() => void restore(record.item.id)}
+                                            >
+                                                {restoringIds.includes(record.item.id)
+                                                    ? 'Restoring…'
+                                                    : 'Restore'}
+                                            </button>
+                                        )}
+                                    </article>
+                                ))}
+                            </>
+                        )}
+                        {archiveError && (
+                            <p role="alert" className="max-error">
+                                {archiveError}
+                            </p>
+                        )}
+                    </WorkspaceDialog>
+                )
+            }
+            {
+                moveError && (
+                    <p role="alert" className="max-error">
+                        {moveError}{' '}
+                        {moveRetry && (
+                            <button
+                                onClick={() =>
+                                    void move(
+                                        moveRetry.itemId,
+                                        moveRetry.sectionId,
+                                        moveRetry.beforeId,
+                                    ).catch((cause) => setMoveError(cause.message))
+                                }
+                            >
+                                Retry move
+                            </button>
+                        )}
+                    </p>
+                )
+            }
             <span role="status" className="visually-hidden">
                 {notice}
             </span>
-            {items.length === 0 && (
-                <p className="max-empty">
-                    No action items found. Add the first item below.
-                </p>
-            )}
-            {items.length > 0 && visibleItems.length === 0 && (
-                <p className="max-empty" role="status">
-                    No action items match your search or filter.
-                </p>
-            )}
-            {collapseSaveFailed && (
-                <p className="max-error" role="status">
-                    Section preferences could not be saved. Your choices may reset when you reopen this board.
-                </p>
-            )}
-            {sections.map((section, index) => {
-                const rows = visibleItems.filter(
-                    (item) => (item.section.trim() || 'General') === section.name,
+            {
+                items.length === 0 && (
+                    <p className="max-empty">
+                        {canEdit
+                            ? 'No action items found. Add the first item below.'
+                            : 'No action items on this board yet.'}
+                    </p>
                 )
-                const sectionItems = items.filter(
-                    (item) => (item.section.trim() || 'General') === section.name,
+            }
+            {
+                items.length > 0 && visibleItems.length === 0 && (
+                    <p className="max-empty" role="status">
+                        No action items match your search or filter.
+                    </p>
                 )
-                const isCollapsed = collapsed.includes(section.id)
-                return (
-                    <section
-                        className="max-section"
-                        key={section.id}
-                        aria-label={`${section.name} section`}
-                    >
-                        <div className="max-section-header">
-                            <button
-                                className="max-section-toggle"
-                                type="button"
-                                aria-expanded={!isCollapsed}
-                                aria-controls={`section-${section.id}`}
-                                aria-describedby={`section-count-${section.id}`}
-                                onClick={() => toggleSection(section.id)}
-                            >
-                                <span aria-hidden="true">{isCollapsed ? '▸' : '▾'}</span>{' '}
-                                {section.name}
-                            </button>
-                            <span className="max-section-count" id={`section-count-${section.id}`}>
-                                <span>
-                                    {rows.length} of {sectionItems.length}{' '}
-                                    {sectionItems.length === 1 ? 'item' : 'items'}
-                                </span>
-                                {' · '}
-                                <span>{sectionItems.filter((item) => item.attention).length} flagged for attention</span>
-                            </span>
-                            <div className="max-section-actions">
-                                <button
-                                    aria-label={`Rename ${section.name}`}
-                                    type="button"
-                                    disabled={moving}
-                                    onClick={() => {
-                                        setSectionName(section.name)
-                                        setSectionError('')
-                                        setSectionEditor(section)
-                                    }}
-                                >
-                                    Rename
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label={`Move ${section.name} section up`}
-                                    disabled={index === 0 || moving}
-                                    onClick={() => void shiftSection(index, -1)}
-                                >
-                                    ↑
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label={`Move ${section.name} section down`}
-                                    disabled={index === sections.length - 1 || moving}
-                                    onClick={() => void shiftSection(index, 1)}
-                                >
-                                    ↓
-                                </button>
-                            </div>
-                        </div>
-                        <div
-                            id={`section-${section.id}`}
-                            hidden={isCollapsed}
-                            className="max-section-body"
-                            onDragOver={(event) => dragOver(event, null)}
-                            onDrop={(event) => drop(event, section.id, null)}
+            }
+            {
+                collapseSaveFailed && (
+                    <p className="max-error" role="status">
+                        Section preferences could not be saved. Your choices may reset when you reopen this board.
+                    </p>
+                )
+            }
+            {
+                sections.map((section, index) => {
+                    const rows = visibleItems.filter(
+                        (item) => (item.section.trim() || 'General') === section.name,
+                    )
+                    const sectionItems = items.filter(
+                        (item) => (item.section.trim() || 'General') === section.name,
+                    )
+                    const isCollapsed = collapsed.includes(section.id)
+                    return (
+                        <section
+                            className="max-section"
+                            key={section.id}
+                            aria-label={`${section.name} section`}
                         >
-                            <div
-                                className="max-table-scroll"
-                                tabIndex={0}
-                                aria-label={`Scroll ${section.name} table`}
-                            >
-                                <table
-                                    className="max-table"
-                                    aria-label={`${section.name} action items`}
+                            <div className="max-section-header">
+                                <button
+                                    className="max-section-toggle"
+                                    type="button"
+                                    aria-expanded={!isCollapsed}
+                                    aria-controls={`section-${section.id}`}
+                                    aria-describedby={`section-count-${section.id}`}
+                                    onClick={() => toggleSection(section.id)}
                                 >
-                                    <thead>
-                                        <tr>
-                                            <th scope="col" className="max-handle-cell">
-                                                <span className="visually-hidden">Move</span>
-                                            </th>
-                                            <th scope="col">Item</th>
-                                            <th scope="col">Owners</th>
-                                            <th scope="col">Target</th>
-                                            <th scope="col">Status</th>
-                                            <th scope="col">Priority</th>
-                                            <th scope="col">Attention</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {rows.length === 0 && (
-                                            <tr>
-                                                <td colSpan={7} className="max-empty">
-                                                    {sectionItems.length
-                                                        ? 'No matching items'
-                                                        : 'No items — drag an item here or add one below.'}
-                                                </td>
-                                            </tr>
-                                        )}
-                                        {rows.map((item) => (
-                                            <BoardItemRow
-                                                key={item.id}
-                                                item={item}
-                                                boardId={boardId}
-                                                sections={sections}
-                                                sectionItems={orderingRestricted ? [] : sectionItems}
-                                                allItems={items}
-                                                externalOwnerSuggestions={externalOwnerSuggestions}
-                                                priorities={priorities}
-                                                statuses={statuses}
-                                                organizations={organizations}
-                                                onRetryOrganizations={() =>
-                                                    setOrganizationAttempt((n) => n + 1)
-                                                }
-                                                inactiveEmployeeIds={inactiveEmployeeIds}
-                                                moving={moving || orderingRestricted}
-                                                onUpdate={(changes) => update(item, changes)}
-                                                onStatus={(next) => status(item, next)}
-                                                onArchive={(reason) => archive(item.id, reason)}
-                                                onMove={(sid, before) => move(item.id, sid, before)}
-                                                onDragEnd={() => setDropBefore(null)}
-                                                dropBefore={dropBefore === item.id}
-                                                onDragOver={(event) => dragOver(event, item.id)}
-                                                onDrop={(event) => drop(event, section.id, item.id)}
-                                            />
-                                        ))}
-                                    </tbody>
-                                </table>
+                                    <span aria-hidden="true">{isCollapsed ? '▸' : '▾'}</span>{' '}
+                                    {section.name}
+                                </button>
+                                <span className="max-section-count" id={`section-count-${section.id}`}>
+                                    <span>
+                                        {rows.length} of {sectionItems.length}{' '}
+                                        {sectionItems.length === 1 ? 'item' : 'items'}
+                                    </span>
+                                    {' · '}
+                                    <span>{sectionItems.filter((item) => item.attention).length} flagged for attention</span>
+                                </span>
+                                {canManageSections && (
+                                    <div className="max-section-actions">
+                                        <button
+                                            aria-label={`Rename ${section.name}`}
+                                            type="button"
+                                            disabled={moving}
+                                            onClick={() => {
+                                                setSectionName(section.name)
+                                                setSectionError('')
+                                                setSectionEditor(section)
+                                            }}
+                                        >
+                                            Rename
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label={`Move ${section.name} section up`}
+                                            disabled={index === 0 || moving}
+                                            onClick={() => void shiftSection(index, -1)}
+                                        >
+                                            ↑
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label={`Move ${section.name} section down`}
+                                            disabled={index === sections.length - 1 || moving}
+                                            onClick={() => void shiftSection(index, 1)}
+                                        >
+                                            ↓
+                                        </button>
+                                    </div>
+                                )}
                             </div>
-                            <form
-                                className="max-quick-entry"
-                                onSubmit={(event) => void quickAdd(event, section)}
+                            <div
+                                id={`section-${section.id}`}
+                                hidden={isCollapsed}
+                                className="max-section-body"
+                                onDragOver={(event) => dragOver(event, null)}
+                                onDrop={(event) => drop(event, section.id, null)}
                             >
-                                <label
-                                    className="visually-hidden"
-                                    htmlFor={`quick-${section.id}`}
+                                <div
+                                    className="max-table-scroll"
+                                    tabIndex={0}
+                                    aria-label={`Scroll ${section.name} table`}
                                 >
-                                    New action item in {section.name}
-                                </label>
+                                    <table
+                                        className="max-table"
+                                        aria-label={`${section.name} action items`}
+                                    >
+                                        <thead>
+                                            <tr>
+                                                <th scope="col" className="max-handle-cell">
+                                                    <span className="visually-hidden">Move</span>
+                                                </th>
+                                                <th scope="col">Item</th>
+                                                <th scope="col">Owners</th>
+                                                <th scope="col">Target</th>
+                                                <th scope="col">Status</th>
+                                                <th scope="col">Priority</th>
+                                                <th scope="col">Attention</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {rows.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={7} className="max-empty">
+                                                        {sectionItems.length
+                                                            ? 'No matching items'
+                                                            : canEdit
+                                                                ? 'No items — drag an item here or add one below.'
+                                                                : 'No items in this section.'}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            {rows.map((item) => (
+                                                <BoardItemRow
+                                                    key={item.id}
+                                                    item={item}
+                                                    boardId={boardId}
+                                                    sections={sections}
+                                                    sectionItems={orderingRestricted ? [] : sectionItems}
+                                                    allItems={items}
+                                                    externalOwnerSuggestions={externalOwnerSuggestions}
+                                                    priorities={priorities}
+                                                    statuses={statuses}
+                                                    organizations={organizations}
+                                                    onRetryOrganizations={() =>
+                                                        setOrganizationAttempt((n) => n + 1)
+                                                    }
+                                                    inactiveEmployeeIds={inactiveEmployeeIds}
+                                                    canEdit={canEdit}
+                                                    canArchive={access.can.manageArchive}
+                                                    moving={moving || orderingRestricted}
+                                                    onUpdate={(changes) => update(item, changes)}
+                                                    onStatus={(next) => status(item, next)}
+                                                    onArchive={(reason) => archive(item.id, reason)}
+                                                    onMove={(sid, before) => move(item.id, sid, before)}
+                                                    onDragEnd={() => setDropBefore(null)}
+                                                    dropBefore={dropBefore === item.id}
+                                                    onDragOver={(event) => dragOver(event, item.id)}
+                                                    onDrop={(event) => drop(event, section.id, item.id)}
+                                                />
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {canEdit && (
+                                    <form
+                                        className="max-quick-entry"
+                                        onSubmit={(event) => void quickAdd(event, section)}
+                                    >
+                                        <label
+                                            className="visually-hidden"
+                                            htmlFor={`quick-${section.id}`}
+                                        >
+                                            New action item in {section.name}
+                                        </label>
+                                        <input
+                                            id={`quick-${section.id}`}
+                                            ref={(element) => {
+                                                quickInputs.current[section.id] = element
+                                            }}
+                                            value={quickTitles[section.id] ?? ''}
+                                            readOnly={quickSaving.includes(section.id)}
+                                            placeholder="+ Add an action item and press Enter"
+                                            onChange={(event) =>
+                                                setQuickTitles((current) => ({
+                                                    ...current,
+                                                    [section.id]: event.target.value,
+                                                }))
+                                            }
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={quickSaving.includes(section.id)}
+                                        >
+                                            {quickSaving.includes(section.id) ? 'Adding…' : 'Add'}
+                                        </button>
+                                        {quickError[section.id] && (
+                                            <p role="alert" className="max-error">
+                                                {quickError[section.id]}
+                                            </p>
+                                        )}
+                                    </form>
+                                )}
+                            </div>
+                        </section>
+                    )
+                })
+            }
+            {
+                canManageSections && (
+                    <button
+                        type="button"
+                        className="max-add-section"
+                        onClick={() => {
+                            setSectionName('')
+                            setSectionError('')
+                            setSectionEditor('new')
+                        }}
+                    >
+                        + Add section
+                    </button>
+                )
+            }
+            {
+                settingsOpen && (
+                    <BoardSettingsDialog
+                        boardId={boardId}
+                        access={access}
+                        statuses={statuses}
+                        onClose={() => setSettingsOpen(false)}
+                        onSettingsSaved={(saved: BoardSettings) => {
+                            onBoardRenamed?.(saved.name)
+                            setNotice('Board settings saved.')
+                        }}
+                        onStatusesSaved={(saved) => {
+                            setStatuses(saved)
+                            setNotice('Statuses saved.')
+                        }}
+                        onAccessChanged={() => void refreshAccess()}
+                        onArchived={() => {
+                            setSettingsOpen(false)
+                            onBoardArchived?.()
+                        }}
+                    />
+                )
+            }
+            {
+                adding && canEdit && (
+                    <BoardItemDialog
+                        sections={sections}
+                        priorities={priorities}
+                        statuses={statuses}
+                        organizations={organizations}
+                        onRetryOrganizations={() => setOrganizationAttempt((n) => n + 1)}
+                        onClose={() => setAdding(false)}
+                        onSave={async (input) => {
+                            const saved = await createItem(boardId, input)
+                            setItems((current) => [...current, saved])
+                            setAdding(false)
+                            setNotice('Action item added.')
+                            announceActionItemCreated({ boardId })
+                        }}
+                    />
+                )
+            }
+            {
+                filterOpen && (
+                    <WorkspaceDialog
+                        title="Filter items"
+                        onClose={() => setFilterOpen(false)}
+                    >
+                        <form
+                            className="max-form"
+                            onSubmit={(event) => {
+                                event.preventDefault()
+                                setFilters(filterDraft)
+                                setFilterOpen(false)
+                            }}
+                        >
+                            <label className="max-check">
                                 <input
-                                    id={`quick-${section.id}`}
-                                    ref={(element) => {
-                                        quickInputs.current[section.id] = element
-                                    }}
-                                    value={quickTitles[section.id] ?? ''}
-                                    readOnly={quickSaving.includes(section.id)}
-                                    placeholder="+ Add an action item and press Enter"
+                                    type="checkbox"
+                                    checked={filterDraft.attention}
                                     onChange={(event) =>
-                                        setQuickTitles((current) => ({
+                                        setFilterDraft((current) => ({
                                             ...current,
-                                            [section.id]: event.target.value,
+                                            attention: event.target.checked,
                                         }))
                                     }
                                 />
-                                <button
-                                    type="submit"
-                                    disabled={quickSaving.includes(section.id)}
-                                >
-                                    {quickSaving.includes(section.id) ? 'Adding…' : 'Add'}
-                                </button>
-                                {quickError[section.id] && (
-                                    <p role="alert" className="max-error">
-                                        {quickError[section.id]}
-                                    </p>
-                                )}
-                            </form>
-                        </div>
-                    </section>
-                )
-            })}
-            <button
-                type="button"
-                className="max-add-section"
-                onClick={() => {
-                    setSectionName('')
-                    setSectionError('')
-                    setSectionEditor('new')
-                }}
-            >
-                + Add section
-            </button>
-            {adding && (
-                <BoardItemDialog
-                    sections={sections}
-                    priorities={priorities}
-                    statuses={statuses}
-                    organizations={organizations}
-                    onRetryOrganizations={() => setOrganizationAttempt((n) => n + 1)}
-                    onClose={() => setAdding(false)}
-                    onSave={async (input) => {
-                        const saved = await createItem(boardId, input)
-                        setItems((current) => [...current, saved])
-                        setAdding(false)
-                        setNotice('Action item added.')
-                        announceActionItemCreated({ boardId })
-                    }}
-                />
-            )}
-            {filterOpen && (
-                <WorkspaceDialog
-                    title="Filter items"
-                    onClose={() => setFilterOpen(false)}
-                >
-                    <form
-                        className="max-form"
-                        onSubmit={(event) => {
-                            event.preventDefault()
-                            setFilters(filterDraft)
-                            setFilterOpen(false)
-                        }}
-                    >
-                        <label className="max-check">
-                            <input
-                                type="checkbox"
-                                checked={filterDraft.attention}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        attention: event.target.checked,
-                                    }))
-                                }
-                            />
-                            Attention items only
-                        </label>
-                        <p className="max-muted">Show items flagged for attention</p>
-                        <label className="max-check">
-                            <input
-                                type="checkbox"
-                                checked={filterDraft.hideCompleted}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        hideCompleted: event.target.checked,
-                                    }))
-                                }
-                            />
-                            Hide completed
-                        </label>
-                        <p className="max-muted">
-                            Keep completed items saved but hide them from this view
-                        </p>
-                        <label>
-                            Priority
-                            <select
-                                aria-label="Priority"
-                                value={filterDraft.priority}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        priority: event.target.value,
-                                    }))
-                                }
-                            >
-                                <option value="">All priorities</option>
-                                {priorities.map((priority) => (
-                                    <option key={priority.name}>{priority.name}</option>
-                                ))}
-                            </select>
-                        </label>
-                        <label>
-                            Owner type
-                            <select
-                                aria-label="Owner type"
-                                value={filterDraft.ownerType}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        ownerType: event.target.value,
-                                    }))
-                                }
-                            >
-                                <option value="">All owner types</option>
-                                <option value="staff">Staff</option>
-                                <option value="external">Free-text external</option>
-                                <option value="organization">Organization-backed</option>
-                            </select>
-                        </label>
-                        <label>
-                            Sort items
-                            <select
-                                aria-label="Sort items"
-                                value={filterDraft.sort}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        sort: event.target.value,
-                                    }))
-                                }
-                            >
-                                <option value="">Saved order</option>
-                                <option value="target">Target: dates first</option>
-                                <option value="priority">Priority: high to low</option>
-                            </select>
-                        </label>
-                        <div className="max-dialog-actions">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setFilterDraft(EMPTY_FILTER)
-                                    setFilters(EMPTY_FILTER)
-                                    setFilterOpen(false)
-                                }}
-                            >
-                                Clear
-                            </button>
-                            <button className="max-primary" type="submit">
-                                Apply
-                            </button>
-                        </div>
-                    </form>
-                </WorkspaceDialog>
-            )}
-            {sectionEditor && (
-                <WorkspaceDialog
-                    title={sectionEditor === 'new' ? 'Add section' : 'Rename section'}
-                    busy={sectionSaving}
-                    onClose={() => setSectionEditor(null)}
-                >
-                    <form
-                        className="max-form"
-                        onSubmit={(event) => void saveSection(event)}
-                    >
-                        <label>
-                            Section name
-                            <input
-                                autoFocus
-                                required
-                                maxLength={200}
-                                value={sectionName}
-                                onChange={(event) => setSectionName(event.target.value)}
-                            />
-                        </label>
-                        {sectionError && (
-                            <p role="alert" className="max-error">
-                                {sectionError}
+                                Attention items only
+                            </label>
+                            <p className="max-muted">Show items flagged for attention</p>
+                            <label className="max-check">
+                                <input
+                                    type="checkbox"
+                                    checked={filterDraft.hideCompleted}
+                                    onChange={(event) =>
+                                        setFilterDraft((current) => ({
+                                            ...current,
+                                            hideCompleted: event.target.checked,
+                                        }))
+                                    }
+                                />
+                                Hide completed
+                            </label>
+                            <p className="max-muted">
+                                Keep completed items saved but hide them from this view
                             </p>
-                        )}
-                        <div className="max-dialog-actions">
-                            <button
-                                type="button"
-                                disabled={sectionSaving}
-                                onClick={() => setSectionEditor(null)}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                className="max-primary"
-                                disabled={sectionSaving || !sectionName.trim()}
-                                type="submit"
-                            >
-                                {sectionSaving ? 'Saving…' : 'Save section'}
-                            </button>
-                        </div>
-                    </form>
-                </WorkspaceDialog>
-            )}
-        </section>
+                            <label>
+                                Priority
+                                <select
+                                    aria-label="Priority"
+                                    value={filterDraft.priority}
+                                    onChange={(event) =>
+                                        setFilterDraft((current) => ({
+                                            ...current,
+                                            priority: event.target.value,
+                                        }))
+                                    }
+                                >
+                                    <option value="">All priorities</option>
+                                    {priorities.map((priority) => (
+                                        <option key={priority.name}>{priority.name}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label>
+                                Owner type
+                                <select
+                                    aria-label="Owner type"
+                                    value={filterDraft.ownerType}
+                                    onChange={(event) =>
+                                        setFilterDraft((current) => ({
+                                            ...current,
+                                            ownerType: event.target.value,
+                                        }))
+                                    }
+                                >
+                                    <option value="">All owner types</option>
+                                    <option value="staff">Staff</option>
+                                    <option value="external">Free-text external</option>
+                                    <option value="organization">Organization-backed</option>
+                                </select>
+                            </label>
+                            <label>
+                                Sort items
+                                <select
+                                    aria-label="Sort items"
+                                    value={filterDraft.sort}
+                                    onChange={(event) =>
+                                        setFilterDraft((current) => ({
+                                            ...current,
+                                            sort: event.target.value,
+                                        }))
+                                    }
+                                >
+                                    <option value="">Saved order</option>
+                                    <option value="target">Target: dates first</option>
+                                    <option value="priority">Priority: high to low</option>
+                                </select>
+                            </label>
+                            <div className="max-dialog-actions">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setFilterDraft(EMPTY_FILTER)
+                                        setFilters(EMPTY_FILTER)
+                                        setFilterOpen(false)
+                                    }}
+                                >
+                                    Clear
+                                </button>
+                                <button className="max-primary" type="submit">
+                                    Apply
+                                </button>
+                            </div>
+                        </form>
+                    </WorkspaceDialog>
+                )
+            }
+            {
+                sectionEditor && (
+                    <WorkspaceDialog
+                        title={sectionEditor === 'new' ? 'Add section' : 'Rename section'}
+                        busy={sectionSaving}
+                        onClose={() => setSectionEditor(null)}
+                    >
+                        <form
+                            className="max-form"
+                            onSubmit={(event) => void saveSection(event)}
+                        >
+                            <label>
+                                Section name
+                                <input
+                                    autoFocus
+                                    required
+                                    maxLength={200}
+                                    value={sectionName}
+                                    onChange={(event) => setSectionName(event.target.value)}
+                                />
+                            </label>
+                            {sectionError && (
+                                <p role="alert" className="max-error">
+                                    {sectionError}
+                                </p>
+                            )}
+                            <div className="max-dialog-actions">
+                                <button
+                                    type="button"
+                                    disabled={sectionSaving}
+                                    onClick={() => setSectionEditor(null)}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    className="max-primary"
+                                    disabled={sectionSaving || !sectionName.trim()}
+                                    type="submit"
+                                >
+                                    {sectionSaving ? 'Saving…' : 'Save section'}
+                                </button>
+                            </div>
+                        </form>
+                    </WorkspaceDialog>
+                )
+            }
+        </section >
     )
 }
