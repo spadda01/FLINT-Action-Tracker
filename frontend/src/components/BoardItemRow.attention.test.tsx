@@ -65,7 +65,7 @@ function row(title: string) {
 }
 
 async function openBoard() {
-    render(<BoardWorkspace boardId="project-1" />)
+    render(<BoardWorkspace boardId="project-1" userId="user-1" />)
     await screen.findByRole('checkbox', { name: 'Attention for Confirm material delivery' })
 }
 
