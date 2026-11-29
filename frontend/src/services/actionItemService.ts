@@ -126,7 +126,7 @@ export async function resetBoardAttention(boardId: string): Promise<number[]> {
         })
     } catch {
         throw new ActionItemRequestError(
-            "The server can't be reached, so no flags were cleared. Check your connection and try again.",
+            "The connection was lost, so it's not clear whether the flags were cleared. Try again to make sure.",
         )
     }
 

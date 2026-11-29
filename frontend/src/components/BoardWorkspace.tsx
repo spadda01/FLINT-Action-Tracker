@@ -529,13 +529,13 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                     boardId={boardId}
                     flaggedCount={items.filter((item) => item.attention).length}
                     onCleared={(clearedIds) => {
-                        const cleared = new Set(clearedIds)
-                        // Only touch the flags the server cleared, so other edits in progress aren't overwritten.
-                        setItems((current) =>
-                            current.map((item) => (cleared.has(item.id) ? { ...item, attention: false } : item)),
-                        )
+                        // After a reset nothing on the board is flagged, even if an earlier
+                        // attempt cleared them and its reply was lost.
+                        setItems((current) => current.map((item) => ({ ...item, attention: false })))
                         setNotice(
-                            `New week started. Cleared ${clearedIds.length} attention ${clearedIds.length === 1 ? 'flag' : 'flags'}.`,
+                            clearedIds.length
+                                ? `New week started. Cleared ${clearedIds.length} attention ${clearedIds.length === 1 ? 'flag' : 'flags'}.`
+                                : 'New week started. No flags were left to clear.',
                         )
                     }}
                 />

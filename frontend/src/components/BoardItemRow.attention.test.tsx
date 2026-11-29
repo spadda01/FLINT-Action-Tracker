@@ -18,7 +18,7 @@ const BASE: Omit<ActionItem, 'id' | 'title' | 'attention'> = {
 
 let items: ActionItem[]
 let patchFails: boolean
-let resetFails: 'error' | 'offline' | null
+let resetFails: 'error' | 'offline' | 'reply-lost' | null
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -39,6 +39,8 @@ beforeEach(() => {
             if (resetFails === 'error') return Response.json({ detail: 'Server error' }, { status: 500 })
             const clearedItemIds = items.filter((i) => i.attention).map((i) => i.id)
             items = items.map((i) => ({ ...i, attention: false }))
+            // The server cleared the flags but the reply never arrived.
+            if (resetFails === 'reply-lost') throw new TypeError('Failed to fetch')
             return Response.json({ clearedItemIds })
         }
         const patch = url.pathname.match(/\/items\/(\d+)$/)
@@ -254,8 +256,24 @@ describe('Start new week', () => {
 
         await userEvent.click(within(dialog).getByRole('button', { name: 'Clear 2 flags' }))
 
-        expect(await within(dialog).findByRole('alert')).toHaveTextContent("The server can't be reached, so no flags were cleared.")
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+            "The connection was lost, so it's not clear whether the flags were cleared.",
+        )
         expect(row('Confirm material delivery')).toHaveClass('max-flagged')
+    })
+
+    it('clears the highlights on Try again when the first reset worked but its reply was lost', async () => {
+        resetFails = 'reply-lost'
+        const dialog = await openConfirmation()
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Clear 2 flags' }))
+        await within(dialog).findByRole('alert')
+
+        resetFails = null
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }))
+
+        await waitFor(() => expect(row('Confirm material delivery')).not.toHaveClass('max-flagged'))
+        expect(row('Close out punch list')).not.toHaveClass('max-flagged')
+        expect(screen.getByText('New week started. No flags were left to clear.')).toBeInTheDocument()
     })
 
     it('says there is nothing to clear when no items are flagged', async () => {
