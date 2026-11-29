@@ -16,7 +16,8 @@ def client(monkeypatch):
     [
         ("user-1", {"project-1", "project-2", "team-1", "team-2"}),
         ("user-2", {"project-2", "team-2", "team-restricted"}),
-        ("user-3", set()),
+        # AT-88: user-3 is the sample viewer on project-2.
+        ("user-3", {"project-2"}),
     ]
 )
 

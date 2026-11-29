@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from app.adapters.boards import BoardRepository, MockBoardRepository
 from app.api.boards import get_board_service
 from app.services.board_access import can_access_board
+from app.services.board_roles import DENIED_MESSAGES, EDIT_ITEMS, BoardRoles
 from app.services.board_service import BoardService
 from app.adapters.mock_action_items import MOCK_ACTION_ITEMS, MockActionItemRepository
 from app.services.priority_service import PriorityService
@@ -80,6 +81,11 @@ def update_item_priority(
 ):
     if not can_access_board(board_id, user_id, repository, service):
         raise HTTPException(status_code=403, detail="Access denied")
+
+    # AT-88: only roles that may edit items can change a priority.
+    access = BoardRoles(repository, service).access(board_id, user_id)
+    if access is None or not access.can(EDIT_ITEMS):
+        raise HTTPException(status_code=403, detail=DENIED_MESSAGES[EDIT_ITEMS])
 
     try:
         priority_service.validate_priority(data.priority)

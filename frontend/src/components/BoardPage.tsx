@@ -112,7 +112,17 @@ function BoardPage({ boardId, onOpened }: BoardPageProps) {
                 Meeting
               </button>
             </nav>
-            <BoardWorkspace boardId={board.id} />
+            <BoardWorkspace
+              boardId={board.id}
+              onBoardRenamed={(name) =>
+                setBoard((current) => (current ? { ...current, name } : current))
+              }
+              onBoardArchived={() => {
+                // The board is gone from every list; return to the dashboard,
+                // which reloads boards on navigation.
+                window.location.hash = '#/'
+              }}
+            />
 
           </section>
         )

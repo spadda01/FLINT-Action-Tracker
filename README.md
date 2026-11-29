@@ -43,7 +43,7 @@ Board and item data use in-memory mock storage and reset on backend restart. Rec
 - Click a title, owners, target, hard date, or priority to edit it. Save confirms the change; failed saves keep the draft and offer Retry. Text targets preserve whitespace and line breaks.
 - In the owners editor, **Add FLINT staff** searches the mock employee records by name and links the person to their record. People who have left FLINT are marked Inactive: they stay on items they already own but can't be newly assigned. Free-text owners still work for people outside FLINT.
 - Status and attention controls save to the shared item store. Complete items remain in place with a struck-through title; use Filters → Hide completed to hide them without deleting them. The add-item dialog saves all entered fields; title-only quick entry starts with Open status and Medium priority.
-- Use an item's Archive action for a mistaken entry and provide a reason. Archived item details and status history are retained; board members can review the archive record, while only the board admin can restore the item. There is no delete action.
+- Board admins use an item's Archive action for a mistaken entry and provide a reason. Archived item details and status history are retained; every board member can review the archive record, while only a board admin can archive or restore an item. There is no delete action. (Editors and viewers do not see the Archive button; see **Board roles** below.)
 - Drag a row's move handle to another row or an empty section. Keyboard users can open the handle's Move dialog, or use Alt+Up/Down to reorder within a section. Clear search, filters and sorting before moving items so the saved order is unambiguous.
 - Add, rename and order sections with the controls beside their headings. Quick entry is available in each section and keeps focus after Enter.
 - Filters apply attention/completed/priority filtering and target/priority sorting. Search and filter selections are temporary view state and reset on page refresh.
@@ -60,6 +60,39 @@ npm --prefix frontend test
 npm --prefix frontend run lint
 npm --prefix frontend run build
 ```
+
+### Board roles (AT-88)
+
+Story: as a board admin, I want roles on each board so that people can only do what they should do.
+
+| Role | Can do |
+|---|---|
+| **Admin** | Board settings (name, Egnyte link, editor permissions), the board's status list, member roles, archiving items and the board, restoring archived items, plus everything an editor can do |
+| **Editor** | Add, edit, move and change the status of items. Sections (add, rename, reorder) and the status list follow the board's editor permission settings |
+| **Viewer** | Read only: items, sections, item history and the archive record |
+
+Whether editors may change sections and statuses awaits a stakeholder decision, so each is a per-board setting under **Board settings → Editor permissions**. Defaults: editors **can** manage sections, and **cannot** change the status list.
+
+**User guide.** Your role is shown beside the board toolbar ("Your role: …"). Viewers see item values as plain text, with no add, edit, move, archive or section controls. Admins (and editors allowed to manage statuses) get a **Board settings** button that opens:
+- **Board details**: rename the board; created boards can also change their Egnyte folder link.
+- **Editor permissions**: the two settings above.
+- **Statuses**: add, reorder (↑/↓) and remove statuses, then **Save statuses**. *Complete* must stay, and a status still used by an item (including archived items) can't be removed.
+- **Member roles**: choose a role per member and press **Save role**. A board always keeps at least one admin.
+- **Archive board**: tick the confirmation, then **Archive board**. The board leaves everyone's board list; its data is kept.
+
+Keyboard: every control is a native button, checkbox, select or text field. Tab moves between them, Enter/Space activates, arrow keys change a role select, Enter in **New status** adds it, and Escape closes the dialog when nothing is saving.
+
+**Error states.** If your role can't be loaded, the workspace shows "Unable to load this board workspace" with **Retry** (it never guesses a role). If board settings or members can't be loaded, the dialog shows the reason and **Retry loading settings**. Failed saves keep your draft and show the server's reason with **Retry save**; with no connection the message says the server can't be reached. If your role changed after the page loaded, the server refuses the change (403) and the message is shown beside the control.
+
+**Architecture / runbook.**
+- Rules live in `backend/app/services/board_roles.py` (`allowed_actions`, `BoardRoles`). Routes use `require_action(...)` from `backend/app/api/board_roles.py`. Non-members get **404** (the board's existence isn't revealed); members whose role doesn't allow an action get **403** with a reason. Checks run before request validation, so viewers learn nothing from validation messages.
+- Guarded writes: item create/edit/status/priority/move (`editItems`); section add/rename/reorder and creating an item in a new section (`manageSections`); `PUT /statuses` (`manageStatuses`); `PATCH /settings` (`manageSettings`); `PUT /members/{userId}` (`manageMembers`); item archive/restore and `POST /archive` (`manageArchive`).
+- New endpoints under `/api/boards/{boardId}`: `GET /access` (role, permissions, allowed actions), `GET|PATCH /settings`, `GET /members`, `PUT /members/{userId}`, `PUT /statuses`, `POST /archive`.
+- Roles are kept per board and user. Sample boards keep them in `SAMPLE_BOARDS` (`backend/app/adapters/boards.py`); created boards keep them on the board record, and the creator is the admin. Members without an assigned role are editors, which matches the editing everyone had before roles. All of this is in memory and resets on backend restart.
+- Frontend: `services/boardRoleService.ts` and `components/BoardSettingsDialog.tsx`. `BoardWorkspace` loads `/access` with the board and passes `canEdit`/`canArchive` to each `BoardItemRow`. Hiding a control is a convenience; the server check is what enforces the rule.
+- Mock users for trying each role on **Sample Office Renovation** (`project-2`): `user-2` admin, `user-1` editor, `user-3` viewer. Restart the backend with a different `MOCK_USER_ID` to switch.
+
+Test results and the Friday demo script: [docs/testing/AT-88-board-roles-test-results.md](docs/testing/AT-88-board-roles-test-results.md).
 
 ### Assigning an organization to an external owner
 

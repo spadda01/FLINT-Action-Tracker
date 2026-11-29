@@ -612,3 +612,83 @@
 .max-organization-name {
   color: #475569;
 }
+
+/* AT-88: board roles */
+.max-role-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #dce5eb;
+  background: #f4f7f9;
+  color: #17324d;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.max-role-admin {
+  border-color: #006098;
+  color: #004a75;
+}
+.max-role-viewer {
+  background: #fff;
+  color: #526579;
+}
+.max-cell-readonly {
+  display: inline-block;
+  color: #17324d;
+  padding: 6px 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.max-cell-readonly.max-owners {
+  font-size: 12px;
+}
+.max-cell-readonly.max-target {
+  display: block;
+}
+.max-cell-readonly.max-hardDate {
+  display: block;
+  color: #526579;
+  padding: 0;
+  font-size: 11px;
+}
+.max-settings {
+  display: grid;
+  gap: 20px;
+  min-width: min(560px, 80vw);
+}
+.max-settings h3,
+.max-settings legend {
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.max-status-list {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 4px;
+}
+.max-status-list li span {
+  display: inline-block;
+  min-width: 160px;
+}
+.max-status-list button {
+  margin-left: 4px;
+}
+.max-inline-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.max-members {
+  border-collapse: collapse;
+  width: 100%;
+}
+.max-members :is(th, td) {
+  text-align: left;
+  padding: 6px 8px 6px 0;
+  border-bottom: 1px solid #dce5eb;
+}
+.max-danger-zone {
+  border-top: 1px solid #dce5eb;
+  padding-top: 12px;
+}

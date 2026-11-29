@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import BoardWorkspace from './BoardWorkspace'
 import type { ActionItem } from '../services/actionItemService'
 import type { Employee } from '../types/employee'
+import { accessFor } from '../test/boardAccess'
 
 // AT-138: assigning FLINT staff from the owner editor, through the workspace
 // and services, with only fetch replaced.
@@ -40,6 +41,7 @@ beforeEach(() => {
     fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
         const url = new URL(path, 'http://localhost')
         if (url.pathname === '/api/priorities') return Response.json([{ name: 'Medium', rank: 2 }])
+        if (url.pathname.endsWith('/access')) return Response.json(accessFor('admin'))
         if (url.pathname.endsWith('/statuses')) return Response.json(['Open', 'Complete'])
         if (url.pathname.endsWith('/sections')) return Response.json([{ id: 's1', name: 'Construction' }])
         if (url.pathname.endsWith('/employees')) {

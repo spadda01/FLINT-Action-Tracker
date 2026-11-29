@@ -3,6 +3,7 @@ import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import BoardWorkspace from './BoardWorkspace'
 import type { ActionItem } from '../services/actionItemService'
+import { accessFor } from '../test/boardAccess'
 
 const seed: ActionItem[] = [
   {
@@ -80,6 +81,7 @@ beforeEach(() => {
         { name: 'Medium', rank: 2 },
         { name: 'Low', rank: 3 },
       ])
+    if (path.endsWith('/access')) return Response.json(accessFor('admin'))
     if (path.endsWith('/statuses'))
       return Response.json([
         'Open',
