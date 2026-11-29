@@ -46,6 +46,7 @@ import { readCollapsedSections, saveCollapsedSections } from '../services/sectio
 import { dateFirstSorting, displayTarget } from '../target'
 import BoardItemDialog from './BoardItemDialog'
 import BoardItemRow from './BoardItemRow'
+import StartNewWeek from './StartNewWeek'
 import { getOwnerType } from '../services/ownerTypes'
 import WorkspaceDialog from './WorkspaceDialog'
 import './BoardWorkspace.css'
@@ -534,6 +535,20 @@ export default function BoardWorkspace({ boardId, userId }: { boardId: string; u
                 >
                     Archived items
                 </button>
+                <StartNewWeek
+                    boardId={boardId}
+                    flaggedCount={items.filter((item) => item.attention).length}
+                    onCleared={(clearedIds) => {
+                        // After a reset nothing on the board is flagged, even if an earlier
+                        // attempt cleared them and its reply was lost.
+                        setItems((current) => current.map((item) => ({ ...item, attention: false })))
+                        setNotice(
+                            clearedIds.length
+                                ? `New week started. Cleared ${clearedIds.length} attention ${clearedIds.length === 1 ? 'flag' : 'flags'}.`
+                                : 'New week started. No flags were left to clear.',
+                        )
+                    }}
+                />
             </div>
             {orderingRestricted && (
                 <p className="max-view-notice">
