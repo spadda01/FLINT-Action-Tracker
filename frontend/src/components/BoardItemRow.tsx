@@ -31,6 +31,10 @@ type Props = {
   onRetryOrganizations: () => void
   // Staff who have left FLINT remain visible as inactive owners.
   inactiveEmployeeIds: ReadonlySet<string>
+  // AT-88: from the user's board role. Without editItems the row is read
+  // only; archiving is a board admin action. The server enforces both.
+  canEdit?: boolean
+  canArchive?: boolean
   moving: boolean
   onUpdate: (update: Update) => Promise<void>
   onStatus: (status: string) => Promise<void>
@@ -364,6 +368,8 @@ export default function BoardItemRow({
   organizations,
   onRetryOrganizations,
   inactiveEmployeeIds,
+  canEdit = true,
+  canArchive = true,
   moving,
   onUpdate,
   onStatus,
@@ -399,6 +405,12 @@ export default function BoardItemRow({
     )
   }
   function cell(field: Field, content: React.ReactNode) {
+    if (!canEdit)
+      return (
+        <span className={`max-cell-readonly max-${field === 'priority' ? 'priority-button' : field}`}>
+          {content}
+        </span>
+      )
     return editing === field ? (
       <FieldEditor
         key={field}
@@ -487,6 +499,7 @@ export default function BoardItemRow({
       onDrop={onDrop}
     >
       <td className="max-handle-cell">
+        {canEdit && (
         <button
           ref={moveButton}
           type="button"
@@ -529,7 +542,8 @@ export default function BoardItemRow({
         >
           ⠿
         </button>
-        {moveOpen && (
+        )}
+        {moveOpen && canEdit && (
           <WorkspaceDialog
             title={`Move ${item.title}`}
             busy={moving}
@@ -678,6 +692,7 @@ export default function BoardItemRow({
           itemTitle={item.title}
           status={item.status}
           statuses={statuses}
+          canEdit={canEdit}
           onChange={onStatus}
         />
       </td>
@@ -697,7 +712,7 @@ export default function BoardItemRow({
           className="max-attention"
           type="checkbox"
           checked={pendingAttention ?? item.attention}
-          disabled={savingAttention}
+          disabled={savingAttention || !canEdit}
           onChange={(e) => void attention(e.target.checked)}
           aria-label={`Attention for ${item.title}`}
         />
@@ -711,18 +726,20 @@ export default function BoardItemRow({
             Retry attention
           </button>
         )}
-        <button
-          type="button"
-          aria-label={`Archive ${item.title}`}
-          onClick={() => {
-            setArchiveReason('')
-            setArchiveError('')
-            setArchiveOpen(true)
-          }}
-        >
-          Archive
-        </button>
-        {archiveOpen && (
+        {canArchive && (
+          <button
+            type="button"
+            aria-label={`Archive ${item.title}`}
+            onClick={() => {
+              setArchiveReason('')
+              setArchiveError('')
+              setArchiveOpen(true)
+            }}
+          >
+            Archive
+          </button>
+        )}
+        {archiveOpen && canArchive && (
           <WorkspaceDialog
             title={`Archive ${item.title}`}
             busy={archiving}

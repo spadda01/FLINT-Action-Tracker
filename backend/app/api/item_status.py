@@ -69,7 +69,20 @@ def change_item_status(
     data: StatusChangeRequest,
     user_id: str = Depends(require_board_member),
     service: StatusService = Depends(get_status_service),
+    board_service=Depends(get_board_service),
 ):
+    # AT-88: changing an item's status is item editing, so viewers get 403.
+    # Imported here because app.api.board_roles imports this module.
+    from app.api.board_roles import check_action
+    from app.api.identity import get_board_repository
+    from app.services.board_roles import EDIT_ITEMS, BoardRoles
+
+    check_action(
+        board_id,
+        user_id,
+        EDIT_ITEMS,
+        BoardRoles(get_board_repository(), board_service),
+    )
     try:
         with WORKSPACE_LOCK:
             result = service.change_status(board_id, item_id, data.status, user_id)
