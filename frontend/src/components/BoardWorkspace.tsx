@@ -58,6 +58,10 @@ import {
     type BoardAccess,
     type BoardSettings,
 } from '../services/boardRoleService'
+
+import ColumnChooser from './ColumnChooser'
+import { loadBoardColumns, saveBoardColumns } from '../services/boardColumnService'
+import { COLUMN_LABELS, DEFAULT_COLUMNS, visibleColumns, type ColumnSetting } from './boardColumns'
 import './BoardWorkspace.css'
 
 type Filter = {
@@ -126,6 +130,9 @@ export default function BoardWorkspace({
     } | null>(null)
     const [dropBefore, setDropBefore] = useState<number | null>(null)
     const [notice, setNotice] = useState('')
+    const [columnSettings, setColumnSettings] = useState<readonly ColumnSetting[]>(DEFAULT_COLUMNS)
+    const [columnsLoadError, setColumnsLoadError] = useState('')
+    const columns = visibleColumns(columnSettings)
     const [quickTitles, setQuickTitles] = useState<Record<string, string>>({})
     const [quickError, setQuickError] = useState<Record<string, string>>({})
     const [quickSaving, setQuickSaving] = useState<string[]>([])
@@ -150,9 +157,15 @@ export default function BoardWorkspace({
             getPriorities(),
             loadBoardStatuses(boardId),
             loadBoardAccess(boardId),
+            // A column layout that fails to load never blocks the board.
+            loadBoardColumns(boardId).catch(() => null),
         ])
-            .then(([nextItems, nextSections, nextPriorities, nextStatuses, nextAccess]) => {
+            .then(([nextItems, nextSections, nextPriorities, nextStatuses, nextAccess, nextColumns]) => {
                 if (!active) return
+                setColumnSettings(nextColumns ?? DEFAULT_COLUMNS)
+                setColumnsLoadError(
+                    nextColumns ? '' : "This board's saved columns couldn't be loaded, so all columns are shown.",
+                )
                 setItems(nextItems)
                 setSections(nextSections)
                 setPriorities(nextPriorities)
@@ -584,14 +597,16 @@ export default function BoardWorkspace({
                 >
                     Archived items
                 </button>
-                {access.can.editItems && (
+                {canEdit && (
                     <StartNewWeek
                         boardId={boardId}
                         flaggedCount={items.filter((item) => item.attention).length}
                         onCleared={(clearedIds) => {
-                            // Clear all attention flags after starting a new week.
                             setItems((current) =>
-                                current.map((item) => ({ ...item, attention: false }))
+                                current.map((item) => ({
+                                    ...item,
+                                    attention: false,
+                                }))
                             )
                             setNotice(
                                 clearedIds.length
@@ -602,16 +617,34 @@ export default function BoardWorkspace({
                     />
                 )}
 
-                {canOpenBoardSettings(access) && (
-                    <button type="button" onClick={() => setSettingsOpen(true)}>
-                        Board settings
-                    </button>
+                {canEdit && (
+                    <ColumnChooser
+                        columns={columnSettings}
+                        onApply={async (next) => {
+                            setColumnSettings(await saveBoardColumns(boardId, next))
+                            setColumnsLoadError('')
+                            setNotice('Columns saved for this board.')
+                        }}
+                    />
                 )}
+
+                {
+                    canOpenBoardSettings(access) && (
+                        <button type="button" onClick={() => setSettingsOpen(true)}>
+                            Board settings
+                        </button>
+                    )
+                }
 
                 <span className={`max-role-badge max-role-${access.role}`}>
                     Your role: {ROLE_LABELS[access.role]}
                 </span>
             </div >
+            {columnsLoadError && (
+                <p className="max-view-notice" role="status">
+                    {columnsLoadError}
+                </p>
+            )}
             {
                 access.role === 'viewer' && (
                     <p className="max-view-notice">
@@ -778,7 +811,7 @@ export default function BoardWorkspace({
                                 >
                                     <span aria-hidden="true">{isCollapsed ? '▸' : '▾'}</span>{' '}
                                     {section.name}
-                                </button>
+                                </button >
                                 <span className="max-section-count" id={`section-count-${section.id}`}>
                                     <span>
                                         {rows.length} of {sectionItems.length}{' '}
@@ -787,39 +820,41 @@ export default function BoardWorkspace({
                                     {' · '}
                                     <span>{sectionItems.filter((item) => item.attention).length} flagged for attention</span>
                                 </span>
-                                {canManageSections && (
-                                    <div className="max-section-actions">
-                                        <button
-                                            aria-label={`Rename ${section.name}`}
-                                            type="button"
-                                            disabled={moving}
-                                            onClick={() => {
-                                                setSectionName(section.name)
-                                                setSectionError('')
-                                                setSectionEditor(section)
-                                            }}
-                                        >
-                                            Rename
-                                        </button>
-                                        <button
-                                            type="button"
-                                            aria-label={`Move ${section.name} section up`}
-                                            disabled={index === 0 || moving}
-                                            onClick={() => void shiftSection(index, -1)}
-                                        >
-                                            ↑
-                                        </button>
-                                        <button
-                                            type="button"
-                                            aria-label={`Move ${section.name} section down`}
-                                            disabled={index === sections.length - 1 || moving}
-                                            onClick={() => void shiftSection(index, 1)}
-                                        >
-                                            ↓
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
+                                {
+                                    canManageSections && (
+                                        <div className="max-section-actions">
+                                            <button
+                                                aria-label={`Rename ${section.name}`}
+                                                type="button"
+                                                disabled={moving}
+                                                onClick={() => {
+                                                    setSectionName(section.name)
+                                                    setSectionError('')
+                                                    setSectionEditor(section)
+                                                }}
+                                            >
+                                                Rename
+                                            </button>
+                                            <button
+                                                type="button"
+                                                aria-label={`Move ${section.name} section up`}
+                                                disabled={index === 0 || moving}
+                                                onClick={() => void shiftSection(index, -1)}
+                                            >
+                                                ↑
+                                            </button>
+                                            <button
+                                                type="button"
+                                                aria-label={`Move ${section.name} section down`}
+                                                disabled={index === sections.length - 1 || moving}
+                                                onClick={() => void shiftSection(index, 1)}
+                                            >
+                                                ↓
+                                            </button>
+                                        </div>
+                                    )
+                                }
+                            </div >
                             <div
                                 id={`section-${section.id}`}
                                 hidden={isCollapsed}
@@ -841,18 +876,17 @@ export default function BoardWorkspace({
                                                 <th scope="col" className="max-handle-cell">
                                                     <span className="visually-hidden">Move</span>
                                                 </th>
-                                                <th scope="col">Item</th>
-                                                <th scope="col">Owners</th>
-                                                <th scope="col">Target</th>
-                                                <th scope="col">Status</th>
-                                                <th scope="col">Priority</th>
-                                                <th scope="col">Attention</th>
+                                                {columns.map((id) => (
+                                                    <th key={id} scope="col" className={`max-col-${id}`}>
+                                                        {COLUMN_LABELS[id]}
+                                                    </th>
+                                                ))}
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {rows.length === 0 && (
                                                 <tr>
-                                                    <td colSpan={7} className="max-empty">
+                                                    <td colSpan={columns.length + 1} className="max-empty">
                                                         {sectionItems.length
                                                             ? 'No matching items'
                                                             : canEdit
@@ -865,6 +899,7 @@ export default function BoardWorkspace({
                                                 <BoardItemRow
                                                     key={item.id}
                                                     item={item}
+                                                    columns={columns}
                                                     boardId={boardId}
                                                     sections={sections}
                                                     sectionItems={orderingRestricted ? [] : sectionItems}
@@ -933,7 +968,7 @@ export default function BoardWorkspace({
                                     </form>
                                 )}
                             </div>
-                        </section>
+                        </section >
                     )
                 })
             }
