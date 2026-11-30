@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import { AuthRequestError, mockAuth } from './services/authService'
 import type { Board } from './boards'
-import { BoardRequestError, loadBoards, loadCurrentUser } from './services/boardService'
+import { BoardRequestError, loadBoards, loadCurrentUser, restoreBoard } from './services/boardService'
 import { readRecentBoards, saveRecentBoards } from './services/recentBoards'
 import BoardList from './components/BoardList'
 import BoardPage from './components/BoardPage'
@@ -29,7 +29,7 @@ type Session =
   | { status: 'checking' }
   | { status: 'signed-out'; message?: string }
   | { status: 'unavailable' }
-  | { status: 'signed-in'; userId: string }
+  | { status: 'signed-in'; userId: string; isAppAdmin: boolean }
 
 const SESSION_CHECK_MS = 10_000
 
@@ -43,8 +43,8 @@ function App() {
   useEffect(() => {
     let active = true
     void loadCurrentUser()
-      .then(({ id }) => {
-        if (active) setSession({ status: 'signed-in', userId: id })
+      .then(({ id, isAppAdmin }) => {
+        if (active) setSession({ status: 'signed-in', userId: id, isAppAdmin: isAppAdmin === true })
       })
       .catch((error: unknown) => {
         if (!active) return
@@ -131,6 +131,7 @@ function App() {
       <BoardApplication
         key={session.userId}
         userId={session.userId}
+        isAppAdmin={session.isAppAdmin}
         onSessionEnded={closeExpiredSession}
         accountControls={(
           <>
@@ -168,14 +169,17 @@ function App() {
   )
 }
 
-function BoardApplication({ userId, onSessionEnded, accountControls }: {
+function BoardApplication({ userId, isAppAdmin, onSessionEnded, accountControls }: {
   userId: string
+  isAppAdmin: boolean
   onSessionEnded: () => void
   accountControls: React.ReactNode
 }) {
   const [boards, setBoards] = useState<Board[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [restoreError, setRestoreError] = useState('')
+  const [isRestoring, setIsRestoring] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [searchText, setSearchText] = useState('')
   const [recentHistory, setRecentHistory] = useState(() => readRecentBoards(userId))
@@ -213,7 +217,9 @@ function BoardApplication({ userId, onSessionEnded, accountControls }: {
 
       try {
         const loadedBoards = await loadBoards()
-        if (active) setBoards(loadedBoards)
+        if (active) {
+          setBoards(loadedBoards)
+        }
       } catch (error) {
         if (active) {
           if (error instanceof BoardRequestError && error.status === 401) onSessionEnded()
@@ -243,6 +249,23 @@ function BoardApplication({ userId, onSessionEnded, accountControls }: {
   const recordOpened = useCallback((id: string) => {
     setRecentHistory((history) => moveBoardToFront(history, id))
   }, [])
+
+  async function handleRestoreBoard(board: Board) {
+    if (isRestoring) return
+
+    setRestoreError('')
+    setIsRestoring(true)
+
+    try {
+      await restoreBoard(board.id)
+      setLoadAttempt((attempt) => attempt + 1)
+    } catch {
+      setRestoreError('Unable to restore board. Please try again.')
+    } finally {
+      setIsRestoring(false)
+    }
+  }
+
 
   function selectBoard(board: Board) {
     // give the helper a copy so it cannot directly change react state
@@ -360,6 +383,9 @@ function BoardApplication({ userId, onSessionEnded, accountControls }: {
               </div>
             </form>
 
+            {restoreError && <p role="alert">{restoreError}</p>}
+            {isRestoring && <p role="status">Restoring board…</p>}
+
             {noMatches ? (
               <section className="board-list" aria-label="Search results">
                 <h2>No matching boards</h2>
@@ -370,11 +396,12 @@ function BoardApplication({ userId, onSessionEnded, accountControls }: {
               </section>
             ) : (
               <>
-                <BoardList
+                                <BoardList
                   title="Project Boards"
                   headingId="project-heading"
                   boards={projectBoards}
                   onSelectBoard={selectBoard}
+                  onRestoreBoard={isAppAdmin && !isRestoring ? handleRestoreBoard : undefined}
                 />
 
                 <BoardList
@@ -382,6 +409,7 @@ function BoardApplication({ userId, onSessionEnded, accountControls }: {
                   headingId="team-heading"
                   boards={teamBoards}
                   onSelectBoard={selectBoard}
+                  onRestoreBoard={isAppAdmin && !isRestoring ? handleRestoreBoard : undefined}
                 />
               </>
             )}

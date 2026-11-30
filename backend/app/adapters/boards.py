@@ -7,6 +7,9 @@ class BoardRepository(Protocol):
     def list_boards(self) -> list[BoardRecord]:
         ...
 
+    def restore_board(self, board_id: str) -> bool:
+        ...
+
 
 # Sample boards stand in for real FLINT boards. Roles, permission settings,
 # names and archive state can change while the server runs (AT-88), so they
@@ -59,3 +62,9 @@ class MockBoardRepository:
                 SAMPLE_BOARDS[index] = board.model_copy(update=changes, deep=True)
                 return SAMPLE_BOARDS[index].model_copy(deep=True)
         return None
+
+    def restore_board(self, board_id: str) -> bool:
+        record = self.get_record(board_id)
+        if record is None or not record.isArchived:
+            return False
+        return self.update_board(board_id, isArchived=False) is not None

@@ -12,7 +12,9 @@ stakeholder decision, so each is a per-board permission setting.
 """
 from dataclasses import dataclass, field
 
-from app.services.board_access import MOCK_EMPLOYEE_IDS, can_open_created_board
+from app.services.board_access import (
+    MOCK_EMPLOYEE_IDS, can_open_created_board, is_app_admin, record_admin_access,
+)
 
 ADMIN = "admin"
 EDITOR = "editor"
@@ -154,6 +156,13 @@ class BoardRoles:
 
     def access(self, board_id, user_id) -> BoardAccess | None:
         role = self.role_of(board_id, user_id)
+        if role is None and is_app_admin(user_id, self.service):
+            # App administrators can inspect any existing board, including
+            # archived ones, but do not gain a board member's write rights.
+            if self._sample(board_id) is None and self._created(board_id) is None:
+                return None
+            record_admin_access(board_id, user_id, "access")
+            role = VIEWER
         if role is None:
             return None
         permissions = self.permissions(board_id)
