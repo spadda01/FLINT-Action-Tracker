@@ -6,6 +6,7 @@ import {
     type DragEvent,
     type FormEvent,
 } from 'react'
+import type { Board } from '../boards'
 import {
     archiveActionItem,
     loadActionItems,
@@ -42,29 +43,43 @@ import {
     type Section,
 } from '../services/workspaceService'
 import { useInactiveEmployees } from '../services/useInactiveEmployees'
+import {
+    readBoardFilters,
+    saveBoardFilters,
+    type BoardFilters,
+} from '../services/boardFilters'
 import { dateFirstSorting, displayTarget } from '../target'
 import BoardItemDialog from './BoardItemDialog'
 import BoardItemRow from './BoardItemRow'
-import { getOwnerType } from '../services/ownerTypes'
+import { getOwnerType, type OwnerType } from '../services/ownerTypes'
 import WorkspaceDialog from './WorkspaceDialog'
 import './BoardWorkspace.css'
 
-type Filter = {
-    attention: boolean
-    hideCompleted: boolean
-    priority: string
-    ownerType: string
-    sort: string
-}
-const EMPTY_FILTER: Filter = {
+const EMPTY_FILTER: BoardFilters = {
     attention: false,
     hideCompleted: false,
-    priority: '',
-    ownerType: '',
+    priority: [],
+    status: [],
+    ownerType: [],
     sort: '',
 }
+const OWNER_TYPE_OPTIONS: { value: OwnerType; label: string }[] = [
+    { value: 'staff', label: 'Staff' },
+    { value: 'external', label: 'Free-text external' },
+    { value: 'organization', label: 'Organization-backed' },
+]
 
-export default function BoardWorkspace({ boardId }: { boardId: string }) {
+export default function BoardWorkspace({
+    boardId,
+    userId,
+    boards,
+    onSelectBoard,
+}: {
+    boardId: string
+    userId: string
+    boards: Board[]
+    onSelectBoard: (board: Board) => void
+}) {
     const [items, setItems] = useState<ActionItem[]>([])
     const [sections, setSections] = useState<Section[]>([])
     const [priorities, setPriorities] = useState<PriorityLevel[]>([])
@@ -78,8 +93,11 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
     const [loadError, setLoadError] = useState('')
     const [attempt, setAttempt] = useState(0)
     const [search, setSearch] = useState('')
-    const [filters, setFilters] = useState<Filter>(EMPTY_FILTER)
-    const [filterDraft, setFilterDraft] = useState<Filter>(EMPTY_FILTER)
+    const [filters, setFilters] = useState<BoardFilters>(
+        () => readBoardFilters(userId, boardId) ?? EMPTY_FILTER,
+    )
+    const [filterDraft, setFilterDraft] = useState<BoardFilters>(EMPTY_FILTER)
+    const [boardDraft, setBoardDraft] = useState(boardId)
     const [filterOpen, setFilterOpen] = useState(false)
     const [adding, setAdding] = useState(false)
     const [sectionEditor, setSectionEditor] = useState<Section | 'new' | null>(
@@ -112,6 +130,12 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
     const quickInputs = useRef<Record<string, HTMLInputElement | null>>({})
     const movePending = useRef(false)
     const inactiveEmployeeIds = useInactiveEmployees(boardId, items)
+
+    function updateFilters(nextFilters: BoardFilters) {
+        setFilters(nextFilters)
+        saveBoardFilters(userId, boardId, nextFilters)
+    }
+
     useEffect(() => {
         let active = true
         setLoading(true)
@@ -184,8 +208,12 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
             (item) =>
                 (!filters.attention || item.attention) &&
                 (!filters.hideCompleted || item.status !== 'Complete') &&
-                (!filters.priority || item.priority === filters.priority) &&
-                (!filters.ownerType || item.owners.some((owner) => getOwnerType(owner) === filters.ownerType)) &&
+                (!filters.priority.length || filters.priority.includes(item.priority)) &&
+                (!filters.status.length || filters.status.includes(item.status)) &&
+                (!filters.ownerType.length ||
+                    item.owners.some((owner) =>
+                        filters.ownerType.includes(getOwnerType(owner)),
+                    )) &&
                 (!query ||
                     [
                         item.title,
@@ -210,14 +238,34 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                     (priorities.find((p) => p.name === a.priority)?.rank ?? 999) -
                     (priorities.find((p) => p.name === b.priority)?.rank ?? 999),
             )
+        if (filters.sort === 'status')
+            return [...selected].sort((a, b) => {
+                const aRank = statuses.indexOf(a.status)
+                const bRank = statuses.indexOf(b.status)
+                return (aRank < 0 ? 999 : aRank) - (bRank < 0 ? 999 : bRank) ||
+                    a.status.localeCompare(b.status)
+            })
+        if (filters.sort === 'ownerType') {
+            const ownerTypeRank = { staff: 0, external: 1, organization: 2 }
+            const rank = (item: ActionItem) =>
+                item.owners.length
+                    ? Math.min(...item.owners.map((owner) => ownerTypeRank[getOwnerType(owner)]))
+                    : 999
+            return [...selected].sort((a, b) => rank(a) - rank(b))
+        }
+        if (filters.sort === 'attention')
+            return [...selected].sort(
+                (a, b) => Number(b.attention) - Number(a.attention),
+            )
         return selected
-    }, [items, search, filters, priorities, organizations.organizations])
+    }, [items, search, filters, priorities, statuses, organizations.organizations])
     const orderingRestricted =
         !!search.trim() ||
         filters.attention ||
         filters.hideCompleted ||
-        !!filters.priority ||
-        !!filters.ownerType ||
+        filters.priority.length > 0 ||
+        filters.status.length > 0 ||
+        filters.ownerType.length > 0 ||
         !!filters.sort
 
     async function update(
@@ -495,14 +543,16 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                     className="max-filter-button"
                     onClick={() => {
                         setFilterDraft(filters)
+                        setBoardDraft(boardId)
                         setFilterOpen(true)
                     }}
                 >
                     Filters
                     {filters.attention ||
                         filters.hideCompleted ||
-                        filters.priority ||
-                        filters.ownerType ||
+                        filters.priority.length > 0 ||
+                        filters.status.length > 0 ||
+                        filters.ownerType.length > 0 ||
                         filters.sort
                         ? ' •'
                         : ''}
@@ -532,7 +582,7 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                         type="button"
                         onClick={() => {
                             setSearch('')
-                            setFilters(EMPTY_FILTER)
+                            updateFilters(EMPTY_FILTER)
                         }}
                     >
                         Clear view to move items
@@ -835,84 +885,46 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
             {filterOpen && (
                 <WorkspaceDialog
                     title="Filter items"
-                    onClose={() => setFilterOpen(false)}
+                    onClose={() => {
+                        setBoardDraft(boardId)
+                        setFilterOpen(false)
+                    }}
                 >
                     <form
                         className="max-form"
                         onSubmit={(event) => {
                             event.preventDefault()
-                            setFilters(filterDraft)
+                            updateFilters(filterDraft)
                             setFilterOpen(false)
+                            const nextBoard = boards.find(
+                                (board) => board.id === boardDraft,
+                            )
+                            if (nextBoard && nextBoard.id !== boardId)
+                                onSelectBoard(nextBoard)
                         }}
                     >
-                        <label className="max-check">
-                            <input
-                                type="checkbox"
-                                checked={filterDraft.attention}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        attention: event.target.checked,
-                                    }))
-                                }
-                            />
-                            Attention items only
-                        </label>
-                        <p className="max-muted">Show items flagged for attention</p>
-                        <label className="max-check">
-                            <input
-                                type="checkbox"
-                                checked={filterDraft.hideCompleted}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        hideCompleted: event.target.checked,
-                                    }))
-                                }
-                            />
-                            Hide completed
-                        </label>
-                        <p className="max-muted">
-                            Keep completed items saved but hide them from this view
-                        </p>
-                        <label>
-                            Priority
+                        <fieldset className="max-filter-group">
+                            <legend>Board</legend>
+                            <p className="max-muted max-filter-blurb">
+                                Choose which board&apos;s action items to view.
+                            </p>
                             <select
-                                aria-label="Priority"
-                                value={filterDraft.priority}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        priority: event.target.value,
-                                    }))
-                                }
+                                aria-label="Board"
+                                value={boardDraft}
+                                onChange={(event) => setBoardDraft(event.target.value)}
                             >
-                                <option value="">All priorities</option>
-                                {priorities.map((priority) => (
-                                    <option key={priority.name}>{priority.name}</option>
+                                {boards.map((board) => (
+                                    <option key={board.id} value={board.id}>
+                                        {board.name}
+                                    </option>
                                 ))}
                             </select>
-                        </label>
-                        <label>
-                            Owner type
-                            <select
-                                aria-label="Owner type"
-                                value={filterDraft.ownerType}
-                                onChange={(event) =>
-                                    setFilterDraft((current) => ({
-                                        ...current,
-                                        ownerType: event.target.value,
-                                    }))
-                                }
-                            >
-                                <option value="">All owner types</option>
-                                <option value="staff">Staff</option>
-                                <option value="external">Free-text external</option>
-                                <option value="organization">Organization-backed</option>
-                            </select>
-                        </label>
-                        <label>
-                            Sort items
+                        </fieldset>
+                        <fieldset className="max-filter-group">
+                            <legend>Sort items</legend>
+                            <p className="max-muted max-filter-blurb">
+                                Choose the order to display matching items.
+                            </p>
                             <select
                                 aria-label="Sort items"
                                 value={filterDraft.sort}
@@ -926,14 +938,138 @@ export default function BoardWorkspace({ boardId }: { boardId: string }) {
                                 <option value="">Saved order</option>
                                 <option value="target">Target: dates first</option>
                                 <option value="priority">Priority: high to low</option>
+                                <option value="status">Status: board order</option>
+                                <option value="ownerType">Owner type</option>
+                                <option value="attention">Flagged for attention</option>
                             </select>
-                        </label>
+                        </fieldset>
+                        <fieldset className="max-filter-group">
+                            <legend>Owner type</legend>
+                            <p className="max-muted max-filter-blurb">
+                                Select one or more owner categories; leave all unchecked to include every type.
+                            </p>
+                            <div className="max-filter-options max-filter-options-owner">
+                                {OWNER_TYPE_OPTIONS.map(({ value, label }) => (
+                                    <label className="max-check" key={value}>
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`Owner type: ${label}`}
+                                            checked={filterDraft.ownerType.includes(value)}
+                                            onChange={() =>
+                                                setFilterDraft((current) => ({
+                                                    ...current,
+                                                    ownerType: current.ownerType.includes(value)
+                                                        ? current.ownerType.filter(
+                                                            (type) => type !== value,
+                                                        )
+                                                        : [...current.ownerType, value],
+                                                }))
+                                            }
+                                        />
+                                        {label}
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                        <fieldset className="max-filter-group">
+                            <legend>Priority</legend>
+                            <p className="max-muted max-filter-blurb">
+                                Select one or more priorities; leave all unchecked to include every priority.
+                            </p>
+                            <div className="max-filter-options max-filter-options-priority">
+                                {priorities.map((priority) => (
+                                    <label className="max-check" key={priority.name}>
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`Priority: ${priority.name}`}
+                                            checked={filterDraft.priority.includes(priority.name)}
+                                            onChange={() =>
+                                                setFilterDraft((current) => ({
+                                                    ...current,
+                                                    priority: current.priority.includes(
+                                                        priority.name,
+                                                    )
+                                                        ? current.priority.filter(
+                                                            (name) => name !== priority.name,
+                                                        )
+                                                        : [...current.priority, priority.name],
+                                                }))
+                                            }
+                                        />
+                                        {priority.name}
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                        <fieldset className="max-filter-group">
+                            <legend>Status</legend>
+                            <p className="max-muted max-filter-blurb">
+                                Select one or more statuses; leave all unchecked to include every status.
+                            </p>
+                            <div className="max-filter-options">
+                                {statuses.map((status) => (
+                                    <label className="max-check" key={status}>
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`Status: ${status}`}
+                                            checked={filterDraft.status.includes(status)}
+                                            onChange={() =>
+                                                setFilterDraft((current) => ({
+                                                    ...current,
+                                                    status: current.status.includes(status)
+                                                        ? current.status.filter(
+                                                            (value) => value !== status,
+                                                        )
+                                                        : [...current.status, status],
+                                                }))
+                                            }
+                                        />
+                                        {status}
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                        <fieldset className="max-filter-group">
+                            <legend>Misc</legend>
+                            <p className="max-muted max-filter-blurb">
+                                Apply additional visibility options to the matching items.
+                            </p>
+                            <div className="max-filter-options">
+                                <label className="max-check">
+                                    <input
+                                        type="checkbox"
+                                        checked={filterDraft.attention}
+                                        onChange={(event) =>
+                                            setFilterDraft((current) => ({
+                                                ...current,
+                                                attention: event.target.checked,
+                                            }))
+                                        }
+                                    />
+                                    Attention items only
+                                </label>
+                                <label className="max-check">
+                                    <input
+                                        type="checkbox"
+                                        checked={filterDraft.hideCompleted}
+                                        onChange={(event) =>
+                                            setFilterDraft((current) => ({
+                                                ...current,
+                                                hideCompleted: event.target.checked,
+                                            }))
+                                        }
+                                    />
+                                    Hide completed
+                                </label>
+                            </div>
+                        </fieldset>
                         <div className="max-dialog-actions">
                             <button
                                 type="button"
                                 onClick={() => {
                                     setFilterDraft(EMPTY_FILTER)
-                                    setFilters(EMPTY_FILTER)
+                                    updateFilters(EMPTY_FILTER)
+                                    setBoardDraft(boardId)
                                     setFilterOpen(false)
                                 }}
                             >

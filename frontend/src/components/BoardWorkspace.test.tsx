@@ -2,7 +2,14 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import BoardWorkspace from './BoardWorkspace'
+import type { Board } from '../boards'
 import type { ActionItem } from '../services/actionItemService'
+
+const availableBoards: Board[] = [
+  { id: 'project-1', name: 'Sample Project', type: 'Project', openItemCount: 5 },
+  { id: 'project-2', name: 'Sample Office Renovation', type: 'Project', openItemCount: 12 },
+  { id: 'team-1', name: 'Sample A&E Team', type: 'Team', openItemCount: 8 },
+]
 
 const seed: ActionItem[] = [
   {
@@ -46,6 +53,7 @@ let archivedItems: {
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
+  localStorage.clear()
   items = structuredClone(seed)
   sections = [
     { id: 's1', name: 'Procurement' },
@@ -182,12 +190,81 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
-async function openWorkspace() {
-  render(<BoardWorkspace boardId="project-1" />)
+async function openWorkspace(boardId = 'project-1', userId = 'user-1') {
+  render(
+    <BoardWorkspace
+      boardId={boardId}
+      userId={userId}
+      boards={availableBoards}
+      onSelectBoard={vi.fn()}
+    />,
+  )
   await screen.findByRole('button', {
     name: 'Edit title for Confirm equipment',
   })
 }
+
+test('stores applied filters separately for each board and user', async () => {
+  const user = userEvent.setup()
+  const firstRender = render(
+    <BoardWorkspace
+      boardId="project-1"
+      userId="user-1"
+      boards={availableBoards}
+      onSelectBoard={vi.fn()}
+    />,
+  )
+  await screen.findByRole('button', { name: 'Edit title for Confirm equipment' })
+
+  await user.click(screen.getByRole('button', { name: 'Filters' }))
+  await user.click(screen.getByLabelText('Attention items only'))
+  await user.click(screen.getByRole('button', { name: 'Apply' }))
+  expect(
+    screen.queryByRole('button', { name: 'Edit title for Share notes' }),
+  ).not.toBeInTheDocument()
+
+  firstRender.unmount()
+  const anotherBoard = render(
+    <BoardWorkspace
+      boardId="project-2"
+      userId="user-1"
+      boards={availableBoards}
+      onSelectBoard={vi.fn()}
+    />,
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Edit title for Share notes' }),
+  ).toBeInTheDocument()
+
+  anotherBoard.unmount()
+  const anotherUser = render(
+    <BoardWorkspace
+      boardId="project-1"
+      userId="user-2"
+      boards={availableBoards}
+      onSelectBoard={vi.fn()}
+    />,
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Edit title for Share notes' }),
+  ).toBeInTheDocument()
+
+  anotherUser.unmount()
+  render(
+    <BoardWorkspace
+      boardId="project-1"
+      userId="user-1"
+      boards={availableBoards}
+      onSelectBoard={vi.fn()}
+    />,
+  )
+  await screen.findByRole('button', { name: 'Edit title for Confirm equipment' })
+  expect(
+    screen.queryByRole('button', { name: 'Edit title for Share notes' }),
+  ).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Filters •' }))
+  expect(screen.getByLabelText('Attention items only')).toBeChecked()
+})
 
 function itemRow(title = 'Confirm equipment') {
   return screen
@@ -233,6 +310,155 @@ test('uses section tables, searches owners, and applies and clears filters', asy
   expect(
     screen.getByRole('button', { name: 'Edit title for Share notes' }),
   ).toBeInTheDocument()
+})
+
+test('filters by status and sorts action items by priority, status, owner, and attention', async () => {
+  items.push(
+    {
+      ...structuredClone(seed[1]),
+      id: 3,
+      title: 'Staff in progress',
+      section: 'Procurement',
+      owners: [{ name: 'Alice', isExternal: false }],
+      status: 'In Progress',
+      priority: 'Low',
+    },
+    {
+      ...structuredClone(seed[1]),
+      id: 4,
+      title: 'Organization complete',
+      section: 'Procurement',
+      owners: [{ name: 'Carol', isExternal: true, organizationId: 'org-123' }],
+      status: 'Complete',
+      priority: 'Urgent',
+    },
+    {
+      ...structuredClone(seed[1]),
+      id: 5,
+      title: 'Unassigned open',
+      section: 'Procurement',
+      owners: [],
+      status: 'Open',
+      priority: 'Medium',
+      attention: true,
+    },
+  )
+
+  const user = userEvent.setup()
+  await openWorkspace()
+  const procurement = screen.getByRole('region', {
+    name: 'Procurement section',
+  })
+  const titles = () =>
+    within(procurement)
+      .getAllByRole('button', { name: /^Edit title for / })
+      .map((button) => button.getAttribute('aria-label')!.replace('Edit title for ', ''))
+  async function sortBy(sort: string) {
+    await user.click(screen.getByRole('button', { name: /Filters/ }))
+    await user.selectOptions(screen.getByLabelText('Sort items'), sort)
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+  }
+
+  await user.click(screen.getByRole('button', { name: 'Filters' }))
+  await user.click(screen.getByLabelText('Status: Complete'))
+  await user.click(screen.getByLabelText('Status: In Progress'))
+  await user.click(screen.getByRole('button', { name: 'Apply' }))
+  expect(titles()).toEqual(['Staff in progress', 'Organization complete'])
+
+  await user.click(screen.getByRole('button', { name: /Filters/ }))
+  await user.click(screen.getByRole('button', { name: 'Clear' }))
+
+  await user.click(screen.getByRole('button', { name: 'Filters' }))
+  await user.click(screen.getByLabelText('Priority: High'))
+  await user.click(screen.getByLabelText('Priority: Low'))
+  await user.click(screen.getByRole('button', { name: 'Apply' }))
+  expect(titles()).toEqual(['Confirm equipment', 'Staff in progress'])
+  await user.click(screen.getByRole('button', { name: /Filters/ }))
+  await user.click(screen.getByRole('button', { name: 'Clear' }))
+
+  await sortBy('priority')
+  expect(titles()).toEqual([
+    'Organization complete',
+    'Confirm equipment',
+    'Unassigned open',
+    'Staff in progress',
+  ])
+  await sortBy('status')
+  expect(titles()).toEqual([
+    'Confirm equipment',
+    'Unassigned open',
+    'Staff in progress',
+    'Organization complete',
+  ])
+  await sortBy('ownerType')
+  expect(titles()).toEqual([
+    'Staff in progress',
+    'Confirm equipment',
+    'Organization complete',
+    'Unassigned open',
+  ])
+  await sortBy('attention')
+  expect(titles()).toEqual([
+    'Confirm equipment',
+    'Unassigned open',
+    'Staff in progress',
+    'Organization complete',
+  ])
+})
+
+test('selects a different board from the filter popup', async () => {
+  const user = userEvent.setup()
+  const onSelectBoard = vi.fn()
+  render(
+    <BoardWorkspace
+      boardId="project-1"
+      userId="user-1"
+      boards={availableBoards}
+      onSelectBoard={onSelectBoard}
+    />,
+  )
+  await screen.findByRole('button', {
+    name: 'Edit title for Confirm equipment',
+  })
+
+  await user.click(screen.getByRole('button', { name: 'Filters' }))
+  const misc = screen.getByRole('group', { name: 'Misc' })
+  expect(within(misc).getByLabelText('Attention items only')).toBeInTheDocument()
+  expect(within(misc).getByLabelText('Hide completed')).toBeInTheDocument()
+  const filterDialog = screen.getByRole('dialog', { name: 'Filter items' })
+  expect(
+    within(filterDialog)
+      .getAllByRole('combobox')
+      .map((select) => select.getAttribute('aria-label')),
+  ).toEqual(['Board', 'Sort items'])
+  expect(
+    within(filterDialog)
+      .getByLabelText('Sort items')
+      .compareDocumentPosition(
+        within(filterDialog).getByLabelText('Owner type: Staff'),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(
+    screen.getByText('Choose which board\'s action items to view.'),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText('Select one or more priorities; leave all unchecked to include every priority.'),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText('Select one or more statuses; leave all unchecked to include every status.'),
+  ).toBeInTheDocument()
+  await user.selectOptions(screen.getByLabelText('Board'), 'team-1')
+
+  expect(onSelectBoard).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Close Filter items' }))
+  expect(onSelectBoard).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole('button', { name: 'Filters' }))
+  await user.selectOptions(screen.getByLabelText('Board'), 'team-1')
+  expect(onSelectBoard).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+  expect(onSelectBoard).toHaveBeenCalledWith(availableBoards[2])
 })
 
 test('opens add dialog with keyboard, rejects spaces and sends every chosen field', async () => {
@@ -612,7 +838,14 @@ test.each(['project-1', 'team-1'])(
     )
     sections.push({ id: 's3', name: 'Empty section' })
     const user = userEvent.setup()
-    render(<BoardWorkspace boardId={boardId} />)
+    render(
+      <BoardWorkspace
+        boardId={boardId}
+        userId="user-1"
+        boards={availableBoards}
+        onSelectBoard={vi.fn()}
+      />,
+    )
     const procurement = await screen.findByRole('region', {
       name: 'Procurement section',
     })
@@ -645,10 +878,7 @@ test.each(['project-1', 'team-1'])(
     expect(within(procurement).getByText('2 of 3 items')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Filters' }))
-    await user.selectOptions(
-      screen.getByLabelText('Priority', { exact: true }),
-      'Low',
-    )
+    await user.click(screen.getByLabelText('Priority: Low'))
     await user.selectOptions(screen.getByLabelText('Sort items'), 'target')
     await user.click(screen.getByRole('button', { name: 'Apply' }))
     expect(within(procurement).getByText('1 of 3 items')).toBeInTheDocument()
@@ -695,18 +925,26 @@ test('AT-147 filters board items by all three stored owner types', async () => {
 
   await openWorkspace()
 
-  async function applyOwnerFilter(type: string) {
-    await user.click(
-      screen.getByRole('button', { name: /Filters/ }),
-    )
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Owner type' }),
-      type,
-    )
+  const ownerLabels: Record<string, string> = {
+    staff: 'Staff',
+    external: 'Free-text external',
+    organization: 'Organization-backed',
+  }
+  async function applyOwnerFilters(...types: string[]) {
+    await user.click(screen.getByRole('button', { name: /Filters/ }))
+    for (const type of types) {
+      await user.click(
+        screen.getByLabelText(`Owner type: ${ownerLabels[type]}`),
+      )
+    }
     await user.click(screen.getByRole('button', { name: 'Apply' }))
   }
+  async function clearOwnerFilters() {
+    await user.click(screen.getByRole('button', { name: /Filters/ }))
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+  }
 
-  await applyOwnerFilter('staff')
+  await applyOwnerFilters('staff')
   expect(screen.getByRole('button', {
     name: 'Edit title for Staff task',
   })).toBeInTheDocument()
@@ -714,7 +952,8 @@ test('AT-147 filters board items by all three stored owner types', async () => {
     name: 'Edit title for Confirm equipment',
   })).not.toBeInTheDocument()
 
-  await applyOwnerFilter('external')
+  await clearOwnerFilters()
+  await applyOwnerFilters('external')
   expect(screen.getByRole('button', {
     name: 'Edit title for Confirm equipment',
   })).toBeInTheDocument()
@@ -722,7 +961,20 @@ test('AT-147 filters board items by all three stored owner types', async () => {
     name: 'Edit title for Organization task',
   })).not.toBeInTheDocument()
 
-  await applyOwnerFilter('organization')
+  await clearOwnerFilters()
+  await applyOwnerFilters('staff', 'external')
+  expect(screen.getByRole('button', {
+    name: 'Edit title for Staff task',
+  })).toBeInTheDocument()
+  expect(screen.getByRole('button', {
+    name: 'Edit title for Confirm equipment',
+  })).toBeInTheDocument()
+  expect(screen.queryByRole('button', {
+    name: 'Edit title for Organization task',
+  })).not.toBeInTheDocument()
+
+  await clearOwnerFilters()
+  await applyOwnerFilters('organization')
   expect(screen.getByRole('button', {
     name: 'Edit title for Organization task',
   })).toBeInTheDocument()
@@ -730,8 +982,7 @@ test('AT-147 filters board items by all three stored owner types', async () => {
     name: 'Edit title for Staff task',
   })).not.toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: /Filters/ }))
-  await user.click(screen.getByRole('button', { name: 'Clear' }))
+  await clearOwnerFilters()
 
   expect(screen.getByRole('button', {
     name: 'Edit title for Staff task',
@@ -757,15 +1008,9 @@ test('AT-147 combines owner type with priority and attention filters', async () 
 
   await user.click(screen.getByRole('button', { name: 'Filters' }))
 
-  await user.selectOptions(
-    screen.getByRole('combobox', { name: 'Owner type' }),
-    'external',
-  )
+  await user.click(screen.getByLabelText('Owner type: Free-text external'))
 
-  await user.selectOptions(
-    screen.getByRole('combobox', { name: 'Priority' }),
-    'High',
-  )
+  await user.click(screen.getByLabelText('Priority: High'))
 
   await user.click(screen.getByLabelText('Attention items only'))
   await user.click(screen.getByRole('button', { name: 'Apply' }))

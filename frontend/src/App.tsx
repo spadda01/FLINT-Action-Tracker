@@ -187,7 +187,14 @@ function App() {
             </button>
           </section>
         ) : boardId ? (
-          <BoardPage key={boardId} boardId={boardId} onOpened={recordOpened} />
+          <BoardPage
+            key={boardId}
+            boardId={boardId}
+            userId={userId}
+            boards={boards}
+            onSelectBoard={selectBoard}
+            onOpened={recordOpened}
+          />
         ) : (
           <>
             <form

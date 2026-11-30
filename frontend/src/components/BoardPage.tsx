@@ -5,10 +5,13 @@ import BoardWorkspace from './BoardWorkspace'
 
 type BoardPageProps = {
   boardId: string
+  userId: string
+  boards: Board[]
+  onSelectBoard: (board: Board) => void
   onOpened: (boardId: string) => void
 }
 
-function BoardPage({ boardId, onOpened }: BoardPageProps) {
+function BoardPage({ boardId, userId, boards, onSelectBoard, onOpened }: BoardPageProps) {
   const [board, setBoard] = useState<Board | null>(null)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -112,7 +115,12 @@ function BoardPage({ boardId, onOpened }: BoardPageProps) {
                 Meeting
               </button>
             </nav>
-            <BoardWorkspace boardId={board.id} />
+            <BoardWorkspace
+              boardId={board.id}
+              userId={userId}
+              boards={boards}
+              onSelectBoard={onSelectBoard}
+            />
 
           </section>
         )

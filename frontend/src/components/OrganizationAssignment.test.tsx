@@ -2,7 +2,12 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import BoardWorkspace from './BoardWorkspace'
+import type { Board } from '../boards'
 import type { ActionItem } from '../services/actionItemService'
+
+const boardOptions: Board[] = [
+  { id: 'project-1', name: 'Sample Project', type: 'Project', openItemCount: 5 },
+]
 
 // Fictional mock companies only; no FLINT data.
 const companies = [
@@ -82,7 +87,14 @@ beforeEach(() => {
 })
 
 async function openWorkspace() {
-  render(<BoardWorkspace boardId="project-1" />)
+  render(
+    <BoardWorkspace
+      boardId="project-1"
+      userId="user-1"
+      boards={boardOptions}
+      onSelectBoard={vi.fn()}
+    />,
+  )
   await screen.findByRole('button', { name: 'Edit title for Confirm equipment' })
 }
 

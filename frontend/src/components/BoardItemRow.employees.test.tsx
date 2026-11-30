@@ -2,8 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import BoardWorkspace from './BoardWorkspace'
+import type { Board } from '../boards'
 import type { ActionItem } from '../services/actionItemService'
 import type { Employee } from '../types/employee'
+
+const boardOptions: Board[] = [
+    { id: 'project-1', name: 'Sample Project', type: 'Project', openItemCount: 5 },
+]
 
 // AT-138: assigning FLINT staff from the owner editor, through the workspace
 // and services, with only fetch replaced.
@@ -67,14 +72,28 @@ function ownersCell() {
 }
 
 async function openOwnerEditor() {
-    render(<BoardWorkspace boardId="project-1" />)
+    render(
+        <BoardWorkspace
+            boardId="project-1"
+            userId="user-1"
+            boards={boardOptions}
+            onSelectBoard={vi.fn()}
+        />,
+    )
     await userEvent.click(await screen.findByRole('button', { name: /Edit owners for/ }))
     return screen.getByRole('combobox', { name: 'Add FLINT staff to Confirm material delivery' })
 }
 
 describe('Assigning FLINT staff as owners', () => {
     it('marks an owner who has left FLINT as inactive', async () => {
-        render(<BoardWorkspace boardId="project-1" />)
+        render(
+            <BoardWorkspace
+                boardId="project-1"
+                userId="user-1"
+                boards={boardOptions}
+                onSelectBoard={vi.fn()}
+            />,
+        )
 
         await waitFor(() => expect(ownersCell()).toHaveTextContent(/Dana Whitfield.*Inactive/))
         expect(ownersCell()).not.toHaveTextContent('James Ortiz Inactive')
@@ -84,7 +103,14 @@ describe('Assigning FLINT staff as owners', () => {
 
     it('still shows owner names when the inactive lookup fails', async () => {
         lookupFails = true
-        render(<BoardWorkspace boardId="project-1" />)
+        render(
+            <BoardWorkspace
+                boardId="project-1"
+                userId="user-1"
+                boards={boardOptions}
+                onSelectBoard={vi.fn()}
+            />,
+        )
 
         await waitFor(() => {
             expect(ownersCell()).toHaveTextContent('James Ortiz')
