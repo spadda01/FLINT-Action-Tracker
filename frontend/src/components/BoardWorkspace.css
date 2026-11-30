@@ -419,6 +419,33 @@
 .max-form textarea {
   resize: vertical;
 }
+.max-member-manager {
+  display: grid;
+  gap: 14px;
+}
+.max-member-manager .max-muted {
+  margin: 0;
+}
+.max-member-manager-list {
+  display: grid;
+  gap: 8px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.max-member-manager-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #dce5eb;
+}
+.max-member-manager-row button {
+  flex-shrink: 0;
+}
+.max-member-manager .max-dialog-actions {
+  flex-wrap: wrap;
+}
 .max-form-columns {
   display: grid;
   grid-template-columns: 1fr 1fr;

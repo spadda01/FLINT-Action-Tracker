@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import WorkspaceDialog from './WorkspaceDialog'
 import {
   loadBoardMembers,
   loadMemberOptions,
@@ -95,11 +96,13 @@ function ManageBoardMembers({ boardId }: { boardId: string }) {
       {message && <p role="status">{message}</p>}
 
       {isOpen && (
-        <div className="max-form">
-          <h2>Manage Board Members</h2>
+        <WorkspaceDialog title="Manage Board Members" busy={saving} onClose={() => setIsOpen(false)}>
+          <div className="max-form max-member-manager">
+          <p className="max-muted">Add employees or groups to this board. Only administrators can save membership changes.</p>
 
+          <div className="max-member-manager-list">
           {members.map((member) => (
-            <div key={`${member.type}:${member.id}`}>
+            <div className="max-member-manager-row" key={`${member.type}:${member.id}`}>
               <span>
                 {member.name} (
                 {member.type === 'user' ? 'Employee' : 'Group'})
@@ -123,6 +126,7 @@ function ManageBoardMembers({ boardId }: { boardId: string }) {
               </button>
             </div>
           ))}
+          </div>
 
           <label htmlFor="new-board-member">
             Add an employee or group
@@ -156,24 +160,25 @@ function ManageBoardMembers({ boardId }: { boardId: string }) {
               ))}
           </select>
 
-          <button
-            type="button"
-            disabled={!selected || saving}
-            onClick={addMember}
-          >
-            Add Member
-          </button>
-
-          <button
-            type="button"
-            onClick={saveMembers}
-            disabled={saving || members.length === 0}
-          >
-            {saving ? 'Saving...' : 'Save Members'}
-          </button>
-
           {error && <p role="alert">{error}</p>}
-        </div>
+          <div className="max-dialog-actions">
+            <button type="button" disabled={!selected || saving} onClick={addMember}>
+              Add Member
+            </button>
+            <button type="button" disabled={saving} onClick={() => setIsOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="max-primary"
+              onClick={saveMembers}
+              disabled={saving || members.length === 0}
+            >
+              {saving ? 'Saving...' : 'Save Members'}
+            </button>
+          </div>
+          </div>
+        </WorkspaceDialog>
       )}
     </section>
   )
