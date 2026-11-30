@@ -21,6 +21,7 @@ let lookupFails: boolean
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
+    localStorage.clear()
     item = {
         id: 1,
         title: 'Confirm material delivery',

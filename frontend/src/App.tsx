@@ -354,6 +354,8 @@ function BoardApplication({ userId, isAppAdmin, onSessionEnded, accountControls 
             key={JSON.stringify([userId, boardId])}
             boardId={boardId}
             userId={userId}
+            boards={boards}
+            onSelectBoard={selectBoard}
             onOpened={recordOpened}
           />
         ) : (
