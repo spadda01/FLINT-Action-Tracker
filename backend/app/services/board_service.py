@@ -30,17 +30,25 @@ class BoardService:
             )
 
         if data.projectId is not None and not data.members:
+            from app.services.board_access import MOCK_EMPLOYEE_IDS
+
+            employees = self.employees.get_employees()
+            assigned = [
+                employee["id"]
+                for employee in employees
+                if employee.get("active", True)
+                and data.projectId in employee.get("projectIds", [])
+            ]
+            # The creator must be able to administer the board even if their
+            # employee record isn't allocated to this project.
+            creator_employee_id = MOCK_EMPLOYEE_IDS.get(creator_id)
+            if (creator_employee_id is not None
+                    and creator_employee_id not in assigned
+                    and any(e["id"] == creator_employee_id for e in employees)):
+                assigned.append(creator_employee_id)
             data = data.model_copy(
                 update={
-                   "members": [
-    BoardMemberInput(
-        id=employee["id"],
-        type="user",
-    )
-    for employee in self.employees.get_employees()
-    if employee.get("active", True)
-    and data.projectId in employee.get("projectIds", [])
-]
+                    "members": [BoardMemberInput(id=id, type="user") for id in assigned]
                 }
             )
 
