@@ -38,7 +38,6 @@ class InMemoryBoardRepository(BoardRepository):
     def get_board(self, board_id):
         return self.boards.get(board_id)
 
-    # Return saved boards so the API can filter them by access.
     def list_boards(self):
         return list(self.boards.values())
 

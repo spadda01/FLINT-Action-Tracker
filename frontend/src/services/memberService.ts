@@ -37,3 +37,35 @@ export async function loadMemberOptions(): Promise<MemberOption[]> {
     })),
   ]
 }
+
+export async function loadBoardMembers(boardId: string): Promise<MemberOption[]> {
+  const response = await fetch(
+    `/api/boards/${encodeURIComponent(boardId)}/membership`,
+  )
+
+  if (!response.ok) {
+    throw new Error('Unable to load board members.')
+  }
+
+  return response.json()
+}
+
+export async function updateBoardMembers(
+  boardId: string,
+  members: BoardMemberSelection[],
+): Promise<void> {
+  const response = await fetch(
+    `/api/boards/${encodeURIComponent(boardId)}/membership`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ members }),
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error('Unable to update board members.')
+  }
+}
