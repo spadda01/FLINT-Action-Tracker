@@ -14,6 +14,10 @@ class BoardRepository(ABC):
     def list_boards(self):
         pass
 
+    @abstractmethod
+    def restore_board(self, board_id):
+        pass
+
 
 # Temporary storage; boards are lost when the server restarts.
 class InMemoryBoardRepository(BoardRepository):
@@ -33,6 +37,15 @@ class InMemoryBoardRepository(BoardRepository):
     def get_board(self, board_id):
         return self.boards.get(board_id)
 
-    # Return saved boards so the API can filter them by access.
     def list_boards(self):
         return list(self.boards.values())
+
+    def restore_board(self, board_id):
+        board = self.boards.get(board_id)
+
+        if board is None or not board.get("isArchived", False):
+            return False
+
+        board["isArchived"] = False
+
+        return True

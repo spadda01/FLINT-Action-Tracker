@@ -3,13 +3,17 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class BoardSummary(BaseModel): #BoardSummary will define the fields that react will receive
+class BoardSummary(BaseModel):
     id: str
     name: str
     type: Literal["Project", "Team"]
-    openItemCount: int = Field(ge=0) # prevents negative 
+    openItemCount: int = Field(ge=0)
 
 
-class BoardRecord(BoardSummary): # BaordRecord adds information on archive and membership for filtering on the server side
+class AdminBoardSummary(BoardSummary):
+    isArchived: bool = False
+
+
+class BoardRecord(BoardSummary):
     isArchived: bool = False
     memberIds: list[str] = Field(default_factory=list)

@@ -24,12 +24,23 @@ export function loadBoards(): Promise<Board[]> {
     return request<Board[]>('/api/boards')
 }
 
-export function loadCurrentUser(): Promise<{ id: string }> {
-    return request<{ id: string }>('/api/me')
+export function loadCurrentUser(): Promise<{ id: string; isAppAdmin?: boolean }> {
+    return request<{ id: string; isAppAdmin?: boolean }>('/api/me')
 }
 
 export function loadBoard(boardId: string): Promise<Board> {
     return request<Board>(
         `/api/boards/${encodeURIComponent(boardId)}`,
     )
+}
+
+export async function restoreBoard(boardId: string): Promise<void> {
+    const response = await fetch(
+        `/api/boards/${encodeURIComponent(boardId)}/restore`,
+        { method: 'POST' },
+    )
+
+    if (!response.ok) {
+        throw new BoardRequestError(response.status)
+    }
 }

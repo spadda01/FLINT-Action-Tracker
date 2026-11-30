@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.api.boards import get_board_service
@@ -35,13 +35,25 @@ def get_status_service():
 # who can't see a board can't read or change its items either (404).
 def require_board_member(
     board_id: str,
+    request: Request,
     board_service=Depends(get_board_service),
 ) -> str:
-    # Imported here because app.main imports this router.
-    from app.main import get_board, get_board_repository, get_current_user_id
+    from app.main import (
+        get_board_repository,
+        get_current_user_id,
+        require_board_access,
+    )
 
     user_id = get_current_user_id()
-    get_board(board_id, user_id, get_board_repository(), board_service)
+
+    require_board_access(
+        board_id,
+        user_id,
+        get_board_repository(),
+        board_service,
+        allow_admin=request.method in ("GET", "HEAD"),
+    )
+
     return user_id
 
 

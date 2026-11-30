@@ -10,9 +10,10 @@ def test_group_implements_interface():
 def test_get_groups():
     groups = MockGroupService().get_groups()
 
-    assert len(groups) == 3
-    assert groups[0]["id"] == "G001"
-    assert groups[0]["name"] == "A&E Department"
+    assert len(groups) == 4
+    assert groups[3]["id"] == "G004"
+    assert groups[3]["name"] == "FLINT App Admins"
+    assert groups[3]["memberIds"] == ["E007"]
 
 
 def test_group_members_exist():

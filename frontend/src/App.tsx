@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import type { Board } from './boards'
-import { loadBoards, loadCurrentUser } from './services/boardService'
+import { loadBoards, loadCurrentUser, restoreBoard } from './services/boardService'
 import { readRecentBoards, saveRecentBoards } from './services/recentBoards'
 import BoardList from './components/BoardList'
 import BoardPage from './components/BoardPage'
@@ -28,9 +28,12 @@ function App() {
   const [boards, setBoards] = useState<Board[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [restoreError, setRestoreError] = useState('')
+  const [isRestoring, setIsRestoring] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [searchText, setSearchText] = useState('')
   const [userId, setUserId] = useState('')
+  const [isAppAdmin, setIsAppAdmin] = useState(false)
   const [recentHistory, setRecentHistory] = useState<string[]>([])
   const [boardId, setBoardId] = useState(boardIdFromLocation)
   const [isCreatingProject, setIsCreatingProject] = useState(
@@ -73,6 +76,7 @@ function App() {
         if (active) {
           setBoards(loadedBoards)
           setUserId(user.id)
+          setIsAppAdmin(user.isAppAdmin === true)
           setRecentHistory(readRecentBoards(user.id))
         }
       } catch {
@@ -103,6 +107,23 @@ function App() {
   const recordOpened = useCallback((id: string) => {
     setRecentHistory((history) => moveBoardToFront(history, id))
   }, [])
+
+    async function handleRestoreBoard(board: Board) {
+    if (isRestoring) return
+
+    setRestoreError('')
+    setIsRestoring(true)
+
+    try {
+      await restoreBoard(board.id)
+      setLoadAttempt((attempt) => attempt + 1)
+    } catch {
+      setRestoreError('Unable to restore board. Please try again.')
+    } finally {
+      setIsRestoring(false)
+    }
+  }
+
 
   function selectBoard(board: Board) {
     // give the helper a copy so it cannot directly change react state
@@ -215,6 +236,9 @@ function App() {
               </div>
             </form>
 
+            {restoreError && <p role="alert">{restoreError}</p>}
+            {isRestoring && <p role="status">Restoring board…</p>}
+
             {noMatches ? (
               <section className="board-list" aria-label="Search results">
                 <h2>No matching boards</h2>
@@ -225,11 +249,12 @@ function App() {
               </section>
             ) : (
               <>
-                <BoardList
+                                <BoardList
                   title="Project Boards"
                   headingId="project-heading"
                   boards={projectBoards}
                   onSelectBoard={selectBoard}
+                  onRestoreBoard={isAppAdmin && !isRestoring ? handleRestoreBoard : undefined}
                 />
 
                 <BoardList
@@ -237,6 +262,7 @@ function App() {
                   headingId="team-heading"
                   boards={teamBoards}
                   onSelectBoard={selectBoard}
+                  onRestoreBoard={isAppAdmin && !isRestoring ? handleRestoreBoard : undefined}
                 />
               </>
             )}
