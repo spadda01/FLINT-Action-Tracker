@@ -476,6 +476,24 @@ def test_project_board_defaults_to_active_project_team(client):
     ]
 
 
+def test_automatic_project_members_keep_creator_as_admin(client, monkeypatch):
+    # John Smith is not allocated to P002, but creates the board.
+    monkeypatch.setenv("MOCK_USER_ID", "user-1")
+    response = client.post(
+        "/api/boards/project",
+        json=valid_board(projectId="P002", members=[]),
+    )
+    assert response.status_code == 201
+    created = response.json()
+    assert {member["id"] for member in created["members"]} == {
+        "E003", "E005", "E006", "E001"
+    }
+    assert client.get(f"/api/boards/{created['id']}").status_code == 200
+    access = client.get(f"/api/boards/{created['id']}/access")
+    assert access.status_code == 200
+    assert access.json()["role"] == "admin"
+
+
 def test_removing_member_removes_access_immediately(client, monkeypatch):
     monkeypatch.setenv("MOCK_USER_ID", "user-1")
 
