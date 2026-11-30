@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import BoardWorkspace from './BoardWorkspace'
 import type { ActionItem } from '../services/actionItemService'
 import type { Employee } from '../types/employee'
+import { accessFor } from '../test/boardAccess'
 
 // AT-138: assigning FLINT staff from the owner editor, through the workspace
 // and services, with only fetch replaced.
@@ -20,6 +21,7 @@ let lookupFails: boolean
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
+    localStorage.clear()
     item = {
         id: 1,
         title: 'Confirm material delivery',
@@ -40,6 +42,7 @@ beforeEach(() => {
     fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
         const url = new URL(path, 'http://localhost')
         if (url.pathname === '/api/priorities') return Response.json([{ name: 'Medium', rank: 2 }])
+        if (url.pathname.endsWith('/access')) return Response.json(accessFor('admin'))
         if (url.pathname.endsWith('/statuses')) return Response.json(['Open', 'Complete'])
         if (url.pathname.endsWith('/sections')) return Response.json([{ id: 's1', name: 'Construction' }])
         if (url.pathname.endsWith('/employees')) {
@@ -67,14 +70,14 @@ function ownersCell() {
 }
 
 async function openOwnerEditor() {
-    render(<BoardWorkspace boardId="project-1" />)
+    render(<BoardWorkspace userId="user-1" boardId="project-1" />)
     await userEvent.click(await screen.findByRole('button', { name: /Edit owners for/ }))
     return screen.getByRole('combobox', { name: 'Add FLINT staff to Confirm material delivery' })
 }
 
 describe('Assigning FLINT staff as owners', () => {
     it('marks an owner who has left FLINT as inactive', async () => {
-        render(<BoardWorkspace boardId="project-1" />)
+        render(<BoardWorkspace userId="user-1" boardId="project-1" />)
 
         await waitFor(() => expect(ownersCell()).toHaveTextContent(/Dana Whitfield.*Inactive/))
         expect(ownersCell()).not.toHaveTextContent('James Ortiz Inactive')
@@ -84,7 +87,7 @@ describe('Assigning FLINT staff as owners', () => {
 
     it('still shows owner names when the inactive lookup fails', async () => {
         lookupFails = true
-        render(<BoardWorkspace boardId="project-1" />)
+        render(<BoardWorkspace userId="user-1" boardId="project-1" />)
 
         await waitFor(() => {
             expect(ownersCell()).toHaveTextContent('James Ortiz')

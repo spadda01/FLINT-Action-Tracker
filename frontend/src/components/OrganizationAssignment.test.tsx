@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import BoardWorkspace from './BoardWorkspace'
 import type { ActionItem } from '../services/actionItemService'
+import { accessFor } from '../test/boardAccess'
 
 // Fictional mock companies only; no FLINT data.
 const companies = [
@@ -20,6 +21,7 @@ let requests: {
 }[]
 
 beforeEach(() => {
+  localStorage.clear()
   items = [
     {
       id: 1,
@@ -57,6 +59,7 @@ beforeEach(() => {
       const body = init?.body ? JSON.parse(String(init.body)) : null
       requests.push({ path, method: init?.method, body })
       if (path === '/api/companies') return companiesResponse()
+      if (path.endsWith('/access')) return Response.json(accessFor('admin'))
       if (path === '/api/priorities')
         return Response.json([
           { name: 'High', rank: 1 },
@@ -82,7 +85,7 @@ beforeEach(() => {
 })
 
 async function openWorkspace() {
-  render(<BoardWorkspace boardId="project-1" />)
+  render(<BoardWorkspace userId="user-1" boardId="project-1" />)
   await screen.findByRole('button', { name: 'Edit title for Confirm equipment' })
 }
 

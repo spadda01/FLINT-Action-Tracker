@@ -82,3 +82,42 @@ test('keeps manual creation available when project lookup fails and preserves re
   expect(await screen.findByRole('alert')).toHaveTextContent('Invalid name.')
   expect(screen.getByLabelText('Board Name*')).toHaveValue('Manual board')
 })
+
+test('linked project may leave members empty for automatic assignment', async () => {
+  const fetchMock = mockApi()
+  const user = userEvent.setup()
+  render(<CreateProjectBoard />)
+  await screen.findByRole('option', { name: 'Sample Project' })
+  await user.selectOptions(screen.getByLabelText('FLINT Project'), 'P001')
+  await user.click(screen.getByRole('button', { name: 'Remove' }))
+  expect(screen.queryByLabelText('Project board member 1')).not.toBeInTheDocument()
+  expect(screen.getByText(/automatically assign active employees/i)).toBeInTheDocument()
+  await user.type(screen.getByLabelText('Egnyte Folder Link*'), 'https://example.com/project')
+  await user.click(screen.getByRole('button', { name: 'Create Project Board' }))
+
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/boards/project',
+      expect.objectContaining({
+        body: JSON.stringify({
+          name: 'Sample Project',
+          projectId: 'P001',
+          egnyteFolderUrl: 'https://example.com/project',
+          members: [],
+        }),
+      }),
+    ),
+  )
+})
+
+test('board without a linked project must select at least one member', async () => {
+  const fetchMock = mockApi()
+  const user = userEvent.setup()
+  render(<CreateProjectBoard />)
+  await screen.findByLabelText('Project board member 1')
+  await user.type(screen.getByLabelText('Board Name*'), 'Manual board')
+  await user.type(screen.getByLabelText('Egnyte Folder Link*'), 'https://example.com/project')
+  await user.click(screen.getByRole('button', { name: 'Create Project Board' }))
+  expect(fetchMock).not.toHaveBeenCalledWith('/api/boards/project', expect.anything())
+  expect(screen.getByLabelText('Project board member 1')).toBeRequired()
+})

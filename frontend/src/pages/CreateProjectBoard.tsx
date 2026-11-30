@@ -53,7 +53,10 @@ export default function CreateProjectBoard({ onCreated }: Props) {
   function chooseProject(id: string) {
     setProjectId(id)
     const project = projects.find((entry) => entry.id === id)
-    if (!project) return
+    if (!project) {
+      setSelected((current) => current.length ? current : [''])
+      return
+    }
     setName(project.name)
     // Mock folder paths aren't web links; ask the user for the full URL.
     setFolder(
@@ -62,7 +65,7 @@ export default function CreateProjectBoard({ onCreated }: Props) {
     setSelected(
       project.teamMembers.length
         ? project.teamMembers.map((member) => `user:${member.id}`)
-        : [''],
+        : [],
     )
   }
 
@@ -151,7 +154,13 @@ export default function CreateProjectBoard({ onCreated }: Props) {
           )}
         </div>
         <div>
-          <label>Board Members*</label>
+          <label>Board Members{projectId ? '' : '*'}</label>
+          {projectId && (
+            <p className="max-muted">
+              Optional for a linked project. Leave this empty to automatically
+              assign active employees from the selected FLINT project.
+            </p>
+          )}
           {selected.map((value, index) => (
             <div key={index}>
               <select
@@ -184,7 +193,7 @@ export default function CreateProjectBoard({ onCreated }: Props) {
                     </option>
                   ))}
               </select>
-              {selected.length > 1 && (
+              {(projectId || selected.length > 1) && (
                 <button
                   type="button"
                   onClick={() =>

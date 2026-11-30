@@ -3,6 +3,7 @@ export type Board = {
     name: string
     type: 'Project' | 'Team'
     openItemCount: number
+    isArchived?: boolean
 }
 
 export type MockBoardRecord = Board & {
@@ -27,7 +28,8 @@ export const sampleBoards: MockBoardRecord[] = [
         type: 'Project',
         openItemCount: 12,
         isArchived: false,
-        memberIds: ['user-1', 'user-2'],
+        // AT-88: user-2 admin, user-1 editor, user-3 viewer (see backend SAMPLE_BOARDS).
+        memberIds: ['user-1', 'user-2', 'user-3'],
     },
     {
         id: 'team-1',

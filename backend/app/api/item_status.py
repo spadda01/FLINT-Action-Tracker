@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from app.api.auth import get_current_user_id
 from app.api.boards import get_board_service
 from app.db.item_status_repository import (
     InMemoryActionItemStore,
@@ -35,12 +36,12 @@ def get_status_service():
 # who can't see a board can't read or change its items either (404).
 def require_board_member(
     board_id: str,
+    user_id: str = Depends(get_current_user_id),
     board_service=Depends(get_board_service),
 ) -> str:
     # Imported here because app.main imports this router.
-    from app.main import get_board, get_board_repository, get_current_user_id
+    from app.main import get_board, get_board_repository
 
-    user_id = get_current_user_id()
     get_board(board_id, user_id, get_board_repository(), board_service)
     return user_id
 
@@ -68,7 +69,20 @@ def change_item_status(
     data: StatusChangeRequest,
     user_id: str = Depends(require_board_member),
     service: StatusService = Depends(get_status_service),
+    board_service=Depends(get_board_service),
 ):
+    # AT-88: changing an item's status is item editing, so viewers get 403.
+    # Imported here because app.api.board_roles imports this module.
+    from app.api.board_roles import check_action
+    from app.api.identity import get_board_repository
+    from app.services.board_roles import EDIT_ITEMS, BoardRoles
+
+    check_action(
+        board_id,
+        user_id,
+        EDIT_ITEMS,
+        BoardRoles(get_board_repository(), board_service),
+    )
     try:
         with WORKSPACE_LOCK:
             result = service.change_status(board_id, item_id, data.status, user_id)
