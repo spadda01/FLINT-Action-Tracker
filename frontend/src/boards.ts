@@ -3,6 +3,7 @@ export type Board = {
     name: string
     type: 'Project' | 'Team'
     openItemCount: number
+    isArchived?: boolean
 }
 
 export type MockBoardRecord = Board & {

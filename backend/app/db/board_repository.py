@@ -19,6 +19,10 @@ class BoardRepository(ABC):
     def update_board(self, board_id, changes):
         pass
 
+    @abstractmethod
+    def restore_board(self, board_id):
+        pass
+
 
 # Temporary storage; boards are lost when the server restarts.
 class InMemoryBoardRepository(BoardRepository):
@@ -47,3 +51,10 @@ class InMemoryBoardRepository(BoardRepository):
             return None
         board.update(changes)
         return board
+
+    def restore_board(self, board_id):
+        board = self.get_board(board_id)
+        if board is None or not board.get("isArchived", False):
+            return False
+        self.update_board(board_id, {"isArchived": False})
+        return True

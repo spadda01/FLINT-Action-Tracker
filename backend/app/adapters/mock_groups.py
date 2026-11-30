@@ -19,5 +19,10 @@ class MockGroupService(GroupAdapter):
                 "id": "G003",
                 "name": "IT",
                 "memberIds": ["E001"]
+            },
+            {
+                "id": "G004",
+                "name": "FLINT App Admins",
+                "memberIds": ["E007"]
             }
         ]

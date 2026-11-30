@@ -64,7 +64,7 @@ def update_item_priority(
     repository: BoardRepository = Depends(MockBoardRepository),
     service: BoardService = Depends(get_board_service),
 ):
-    if not can_access_board(board_id, user_id, repository, service):
+    if not can_access_board(board_id, user_id, repository, service, allow_admin=False):
         raise HTTPException(status_code=403, detail="Access denied")
 
     # AT-88: only roles that may edit items can change a priority.

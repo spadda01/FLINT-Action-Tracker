@@ -12,6 +12,7 @@ from app.api.boards import get_board_service, router as boards_router
 from app.api.item_status import get_status_service, router as item_status_router
 from app.schemas.board import BoardSummary
 from app.schemas.boards import Board
+from app.schemas.board import AdminBoardSummary
 from app.services.board_service import BoardService
 from app.services.boards import list_accessible_boards
 from app.services.service_factory import create_services
@@ -50,6 +51,9 @@ from app.api.board_roles import (
 from app.services.board_access import (
     can_open_created_board,
     is_board_admin,
+    can_access_board,
+    is_app_admin,
+    record_admin_access,
 )
 from app.services.board_roles import (
     EDIT_ITEMS,
@@ -126,6 +130,7 @@ def validate_owner_organizations(
             )
 
 
+
 def get_board_repository() -> BoardRepository:
     require_mock_mode()
     return MockBoardRepository()
@@ -146,13 +151,12 @@ def has_board_access(
     repository: BoardRepository,
     service: BoardService,
 ) -> bool:
-    if any(
-        board.id == board_id for board in list_accessible_boards(user_id, repository)
-    ):
-        return True
-
-    saved_board = service.get_board(board_id)
-    return bool(saved_board and can_open_created_board(saved_board, user_id, service))
+    return can_access_board(
+        board_id,
+        user_id,
+        repository,
+        service,
+    )
 
 
 app.include_router(boards_router)
@@ -161,23 +165,55 @@ app.include_router(employees_router)
 
 
 @app.get("/api/me")
-def get_me(user_id: str = Depends(get_current_user_id)) -> dict[str, str]:
+def get_me(
+    user_id: str = Depends(get_current_user_id),
+    service: BoardService = Depends(get_board_service),
+):
+    if is_app_admin(user_id, service):
+        return {"id": user_id, "isAppAdmin": True}
+
     return {"id": user_id}
 
 
-@app.get("/api/boards", response_model=list[BoardSummary])
+@app.get(
+    "/api/boards",
+    response_model=list[AdminBoardSummary | BoardSummary],
+)
 def get_boards(
     user_id: str = Depends(get_current_user_id),
     repository: BoardRepository = Depends(get_board_repository),
     service: BoardService = Depends(get_board_service),
 ) -> list[BoardSummary]:
-    # Combine sample boards and saved boards after checking access to each.
-    boards = list_accessible_boards(user_id, repository)
-    boards.extend(
-        created_board_summary(board)
-        for board in service.repository.list_boards()
-        if can_open_created_board(board, user_id, service)
-    )
+    if is_app_admin(user_id, service):
+        boards = [
+            AdminBoardSummary(
+                id=board.id,
+                name=board.name,
+                type=board.type,
+                openItemCount=board.openItemCount,
+                isArchived=board.isArchived,
+            )
+            for board in repository.list_boards()
+        ]
+
+        boards.extend(
+            AdminBoardSummary(
+                **created_board_summary(board).model_dump(),
+                isArchived=board.get("isArchived", False),
+            )
+            for board in service.repository.list_boards()
+        )
+
+        for board in boards:
+            record_admin_access(board.id, user_id, "list")
+    else:
+        boards = list_accessible_boards(user_id, repository)
+        boards.extend(
+            created_board_summary(board)
+            for board in service.repository.list_boards()
+            if can_open_created_board(board, user_id, service)
+        )
+
     return [
         board.model_copy(
             update={
@@ -190,7 +226,6 @@ def get_boards(
         for board in boards
     ]
 
-
 @app.get("/api/boards/{board_id}", response_model=Board | BoardSummary)
 def get_board(
     board_id: str,
@@ -198,20 +233,24 @@ def get_board(
     repository: BoardRepository = Depends(get_board_repository),
     service: BoardService = Depends(get_board_service),
 ) -> Board | BoardSummary:
-    for board in list_accessible_boards(user_id, repository):
+    if not can_access_board(board_id, user_id, repository, service):
+        raise HTTPException(status_code=404, detail="Board not found.")
+
+    for board in repository.list_boards():
         if board.id == board_id:
-            return board.model_copy(
-                update={
-                    "openItemCount": sum(
-                        item.status != "Complete"
-                        for item in get_mock_action_items(board_id)
-                    )
-                }
+            return BoardSummary(
+                id=board.id,
+                name=board.name,
+                type=board.type,
+                openItemCount=sum(
+                    item.status != "Complete"
+                    for item in get_mock_action_items(board_id)
+                ),
             )
 
-    # Preserve the saved board's full details, but only for an allowed member.
     saved_board = service.get_board(board_id)
-    if saved_board and can_open_created_board(saved_board, user_id, service):
+
+    if saved_board:
         return Board.model_validate(
             {
                 **saved_board,
@@ -221,17 +260,25 @@ def get_board(
                 ),
             }
         )
-    raise HTTPException(status_code=404, detail="Board not found.")
 
+    raise HTTPException(status_code=404, detail="Board not found.")
 
 def require_board_access(
     board_id: str,
     user_id: str,
     repository: BoardRepository,
     service: BoardService,
+    allow_admin: bool = True,
 ) -> None:
     require_mock_mode()
-    if not has_board_access(board_id, user_id, repository, service):
+
+    if not can_access_board(
+        board_id,
+        user_id,
+        repository,
+        service,
+        allow_admin=allow_admin,
+    ):
         raise HTTPException(status_code=404, detail="Board not found.")
 
 
@@ -495,3 +542,34 @@ def get_organizations():
 )
 def get_companies(companies: CompanyAdapter = Depends(get_company_adapter)):
     return companies.get_companies()
+
+@app.post("/api/boards/{board_id}/restore")
+def restore_board(
+    board_id: str,
+    user_id: str = Depends(get_current_user_id),
+    repository: BoardRepository = Depends(get_board_repository),
+    service: BoardService = Depends(get_board_service),
+):
+    if not is_app_admin(user_id, service):
+        raise HTTPException(
+            status_code=403,
+            detail="Only app admins can restore boards.",
+        )
+
+    restored = repository.restore_board(board_id)
+
+    if not restored:
+        restored = service.repository.restore_board(board_id)
+
+    if not restored:
+        raise HTTPException(
+            status_code=404,
+            detail="Archived board not found.",
+        )
+
+    record_admin_access(board_id, user_id, "restore")
+
+    return {
+        "boardId": board_id,
+        "isArchived": False,
+    }
