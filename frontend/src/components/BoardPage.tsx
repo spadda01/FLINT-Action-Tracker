@@ -7,10 +7,12 @@ import ManageBoardMembers from './ManageBoardMembers'
 type BoardPageProps = {
     boardId: string
     userId: string
+    boards?: Board[]
+    onSelectBoard?: (board: Board) => void
     onOpened: (boardId: string) => void
 }
 
-function BoardPage({ boardId, userId, onOpened }: BoardPageProps) {
+function BoardPage({ boardId, userId, boards, onSelectBoard, onOpened }: BoardPageProps) {
     const [board, setBoard] = useState<Board | null>(null)
     const [error, setError] = useState('')
     const [isLoading, setIsLoading] = useState(true)
@@ -118,6 +120,8 @@ function BoardPage({ boardId, userId, onOpened }: BoardPageProps) {
                         <BoardWorkspace
                             boardId={board.id}
                             userId={userId}
+                            boards={boards}
+                            onSelectBoard={onSelectBoard}
                             onBoardRenamed={(name) =>
                                 setBoard((current) => (current ? { ...current, name } : current))
                             }

@@ -21,6 +21,7 @@ let requests: {
 }[]
 
 beforeEach(() => {
+  localStorage.clear()
   items = [
     {
       id: 1,

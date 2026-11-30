@@ -42,6 +42,7 @@ function setRole(role: BoardRole, permissions: Partial<BoardPermissions> = {}) {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   items = [structuredClone(ITEM)]
   statuses = [...DEFAULT_STATUSES]
   members = [

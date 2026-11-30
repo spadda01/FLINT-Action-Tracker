@@ -23,6 +23,7 @@ let resetFails: 'error' | 'offline' | 'reply-lost' | null
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
+    localStorage.clear()
     items = [
         { ...BASE, id: 1, title: 'Confirm material delivery', attention: true },
         { ...BASE, id: 2, title: 'Send revised drawings', attention: false },
