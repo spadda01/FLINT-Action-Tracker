@@ -237,6 +237,12 @@ function FieldEditor({
                                             />
                                             External
                                         </label>
+                                        {!owner.isExternal && !owner.employeeId && (
+                                            <small role="status" className="max-unlinked-owner-warning">
+                                                This owner is not linked to a FLINT employee record.
+                                                To assign verified staff, use Add FLINT staff.
+                                            </small>
+                                        )}
                                         {owner.isExternal && (
                                             <OrganizationSelect
                                                 label={`Organization for owner ${index + 1} of ${item.title}`}
@@ -662,7 +668,7 @@ export default function BoardItemRow({
                     className="max-attention"
                     type="checkbox"
                     checked={pendingAttention ?? item.attention}
-                     disabled={savingAttention || !canEdit}
+                    disabled={savingAttention || !canEdit}
                     onChange={(e) => void attention(e.target.checked)}
                     aria-label={`Attention for ${item.title}`}
                 />

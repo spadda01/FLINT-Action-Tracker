@@ -799,9 +799,11 @@ export default function BoardWorkspace({
                     </p>
                 )
             }
-            <span role="status" className="visually-hidden">
-                {notice}
-            </span>
+            {notice && (
+                <p role="status" className="max-success-notice">
+                    {notice}
+                </p>
+            )}
             {
                 items.length === 0 && (
                     <p className="max-empty">
