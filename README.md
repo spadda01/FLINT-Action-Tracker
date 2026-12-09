@@ -1,5 +1,16 @@
-# FLINT-Action-Tracker
-Action Tracker for FLINT Design replaces weekly spreadsheets with shared project and department boards. It supports action items, multiple owners, priorities, targets, status tracking, change history, and meeting PDFs.
+# FLINT Action Tracker
+
+**Shared actions. Clear ownership.**
+
+*Sacramento State University | CSC 190–191 Senior Design Project | Client: FLINT Design Build*
+
+## Project Synopsis
+
+FLINT Action Tracker is a web application designed to replace the weekly spreadsheets used by FLINT to track project and department action items. It brings tasks, responsibilities, deadlines, and progress into a shared workspace, helping teams coordinate work and prepare for meetings without relying on separate spreadsheets.
+
+The application provides project and team boards where users can create and organize action items, assign multiple owners, set priorities and targets, track statuses, and review change history. Board-level permissions support accountability by controlling who can view, edit, or administer each board.
+
+During CSC 190, the team developed a working application using synthetic data and in-memory mock storage. CSC 191 will build on this foundation with remaining backlog features, including meeting tools, reporting, external integrations, and production readiness.
 
 ## Run the integrated application
 
