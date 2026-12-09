@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/flint-logo.webp" alt="FLINT logo" width="240">
+</p>
+
 # FLINT Action Tracker
 
 **Shared actions. Clear ownership.**
