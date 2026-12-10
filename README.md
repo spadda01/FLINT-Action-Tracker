@@ -504,3 +504,36 @@ These reports document historical test runs and are not a certification of the c
 - Accessibility, performance, security, and client acceptance testing.
 
 Detailed test cases, acceptance criteria, and results are to be completed during CSC 191.
+
+## Deployment
+
+> **CSC 191 Placeholder:** The production deployment procedure, environment configuration, infrastructure requirements, release process, and maintenance instructions will be documented during CSC 191 once the hosting architecture and client requirements have been confirmed.
+
+### Current deployment status
+
+The application currently runs locally in mock mode for development, testing, and demonstrations. It is not deployed to a production environment, and continuous hosting has not been approved by FLINT due to ongoing infrastructure costs. See [Developer Instructions](#developer-instructions) for local startup procedures.
+
+### Proposed deployment environment
+
+| Component | Proposed technology or approach | Status |
+| --- | --- | --- |
+| Frontend | React and TypeScript production build | Hosting configuration pending |
+| Backend | Python application services and FastAPI for the current development API | Production runtime and hosting to be confirmed |
+| Database | PostgreSQL | Persistent storage and migration pending |
+| Authentication | Microsoft Entra ID | Client configuration and authorization pending |
+| Hosting | Microsoft Azure | Potential hosting option; client approval pending |
+| Client platform | Palantir Foundry | Integration and supported execution model to be validated |
+| Document storage | Egnyte | Integration and access pending |
+
+The final deployment design must account for Foundry's supported execution environment. The current FastAPI development server is not assumed to run inside Foundry. The division of responsibilities between Azure and Foundry will be confirmed with FLINT before deployment.
+
+### Planned deployment activities
+
+- Confirm the production architecture, hosting approval, and infrastructure costs with FLINT.
+- Configure development, testing, and production environments, including secure management of credentials and configuration.
+- Implement persistent storage, database migrations, and backup and recovery procedures.
+- Configure production authentication, access controls, and approved external integrations.
+- Validate the production build, security configuration, and client acceptance criteria before release.
+- Document release, rollback, monitoring, and maintenance procedures for the client handoff.
+
+Production URLs, infrastructure configuration, and deployment commands will be added when the deployment environment is approved and validated. No production credentials or confidential client data should be committed to this repository.
