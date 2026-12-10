@@ -294,6 +294,86 @@ erDiagram
 
 **Source models:** [Action items and owners](backend/app/schemas/action_item.py), [target values](backend/app/schemas/action_items.py), [boards and members](backend/app/schemas/boards.py), [board records](backend/app/schemas/board.py), [employee records](backend/app/schemas/employee.py), [item history](backend/app/schemas/item_history.py), [sections](backend/app/adapters/board_sections.py), [item storage and archiving](backend/app/adapters/mock_action_items.py), [column configuration](backend/app/adapters/mock_board_columns.py), [board access](backend/app/services/board_access.py), [board roles](backend/app/services/board_roles.py), and [status configuration](backend/app/services/status_service.py).
 
+## CSC 191 Project Timeline
+
+The following roadmap covers Sprints 5–8 and is based on the Jira backlog exported December 9, 2026. Milestones follow the existing sprint assignments. Each sprint is planned as a two-week development cycle; exact calendar dates will be confirmed in CSC 191.
+
+Estimates are team planning targets approved for this README, using the convention of one story point per estimated development hour. They account for AI-assisted coding, reuse of existing components and services, debugging, and testing. They are proposed backlog estimates rather than values already recorded in Jira, and are subject to refinement as implementation and client integration requirements become clearer. Parent-story estimates include their subtasks to avoid double counting.
+
+| Sprint | Key milestone | User stories | Estimated points / hours | Average hours per teammate |
+| --- | --- | ---: | ---: | ---: |
+| 5 | Application reliability and item details | 9 | 41 | 6.8 |
+| 6 | Meeting and board management | 11 | 46 | 7.7 |
+| 7 | Excel imports and external integrations | 7 | 52 | 8.7 |
+| 8 | Personal workspace and optimization | 6 | 36 | 6.0 |
+| **Total** | **CSC 191 scheduled backlog** | **33** | **175** | **29.2** |
+
+### Sprint 5 — Application reliability and item details
+
+| Jira story | Planned deliverable | Estimated hours |
+| --- | --- | ---: |
+| AT-5 | Full action-item details panel | 7 |
+| AT-55 | Item comments | 4 |
+| AT-56 | File attachments | 6 |
+| AT-94 | Egnyte attachment storage | 8 |
+| AT-95 | Plain-language error messages | 2 |
+| AT-96 | Required-field validation | 2 |
+| AT-97 | Loading failure notices and retry | 2 |
+| AT-98 | Visible failed-save states and edit protection | 6 |
+| AT-99 | Last-updated time and connection warnings | 4 |
+| | **Sprint total** | **41** |
+
+### Sprint 6 — Meeting and board management
+
+| Jira story | Planned deliverable | Estimated hours |
+| --- | --- | ---: |
+| AT-49 | Archive and restore boards | 2 |
+| AT-53 | Copy board sections without items | 4 |
+| AT-65 | Bulk owner replacement | 5 |
+| AT-67 | Optional dates behind text targets and overdue checks | 2 |
+| AT-69 | Add, rename, recolor and reorder board statuses | 2 |
+| AT-76 | Read-only meeting view | 6 |
+| AT-77 | Meeting PDF export | 6 |
+| AT-78 | Record completed meetings | 3 |
+| AT-79 | Changes since last meeting | 6 |
+| AT-80 | Board-wide activity log | 4 |
+| AT-81 | Restore items and revert field changes | 6 |
+| | **Sprint total** | **46** |
+
+### Sprint 7 — Excel imports and external integrations
+
+| Jira story | Planned deliverable | Estimated hours |
+| --- | --- | ---: |
+| AT-82 | Excel upload and column mapping | 10 |
+| AT-83 | Convert heading rows into sections | 4 |
+| AT-84 | Split and match multiple owners | 6 |
+| AT-85 | Preserve imported values | 8 |
+| AT-86 | Import summary and verification | 4 |
+| AT-92 | FLINT OS project, employee and organization integration | 10 |
+| AT-93 | Microsoft Teams owner notifications and weekly digest | 10 |
+| | **Sprint total** | **52** |
+
+### Sprint 8 — Personal workspace and optimization
+
+| Jira story | Planned deliverable | Estimated hours |
+| --- | --- | ---: |
+| AT-4 | Status board and card dragging | 10 |
+| AT-72 | My Items across accessible boards | 6 |
+| AT-73 | Group personal items by urgency | 4 |
+| AT-74 | Update status or open item details from My Items | 4 |
+| AT-75 | Filter personal items by board, project or status | 4 |
+| AT-100 | Accessibility, usability and performance | 8 |
+| | **Sprint total** | **36** |
+
+### Planning assumptions and dependencies
+
+- The six-person team targets at least four hours of work per teammate per sprint (24 team hours). All four sprint totals exceed this threshold; individual assignments will be balanced during sprint planning.
+- AT-87 (Microsoft Entra ID sign-in) is unfinished CSC 190 carryover and is explicitly excluded from the 175-hour estimate. Its completion depends on client configuration and authorization.
+- Other unfinished statuses associated with completed CSC 190 work are treated as completed based on team confirmation; Jira status cleanup is separate from this roadmap.
+- Egnyte, FLINT OS and Microsoft Teams integrations depend on client access, requirements and verification. External waiting time is not included in coding estimates.
+- PostgreSQL implementation, migration and production deployment work not represented by these stories will be scoped separately. Continuous hosting is not yet approved.
+- Estimates exclude routine meetings and academic documentation. They are planning estimates, not guarantees of actual effort.
+
 ## Run the integrated application
 
 Use `frontend/` for the shared dashboard, board sidebar, board creation, and action-item workspace. The board workspace uses Max’s `Action_Tracker/` section-table layout with shared backend data and the existing status, target, and priority services. `Action_Tracker/` and `Project_Board/` are standalone reference apps; starting their dev servers does not launch the integrated app.
