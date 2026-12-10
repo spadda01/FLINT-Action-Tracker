@@ -376,7 +376,7 @@ Estimates are team planning targets approved for this README, using the conventi
 
 ## Developer Instructions
 
-> CSC 191 placeholder: expand this guide with production configuration, persistent storage setup, integration credentials management, and onboarding instructions as those features are implemented. The following steps run the current CSC 190 mock application.
+> **CSC 191 Placeholder:** Additional developer instructions for production configuration, persistent storage, integration credentials, and developer onboarding will be documented during CSC 191. The following instructions apply to the current CSC 190 mock application.
 
 ### Prerequisites
 
