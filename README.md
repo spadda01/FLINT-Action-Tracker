@@ -29,6 +29,16 @@ The following features are available in the CSC 190 development application:
 - **Board permissions:** Enforce administrator, editor, and viewer roles with configurable board settings.
 - **Mock authentication:** Use synthetic accounts and session-based access for local development.
 
+### Board permissions (AT-88)
+
+| Role | Permissions |
+| --- | --- |
+| Admin | Manage board settings, member roles, statuses, board archiving, and item archiving/restoration, in addition to editor permissions |
+| Editor | Create, edit, move, and update action items; manage sections and statuses when permitted by board settings |
+| Viewer | Read action items, sections, item history, and archive records without editing |
+
+By default, editors can manage sections but cannot manage the board's status list. Board administrators can configure these permissions. Access restrictions are enforced by the backend, not just by hiding frontend controls.
+
 ## Technology Stack
 
 ### Current development stack
@@ -418,6 +428,8 @@ APP_MODE=mock python -m uvicorn app.main:app --app-dir backend --reload
 
 The backend runs locally at `http://127.0.0.1:8000`.
 
+While the backend is running, open [FastAPI interactive API documentation](http://127.0.0.1:8000/docs) to inspect endpoints and request/response schemas. Protected endpoints still require a valid application session.
+
 ### 2. Start the frontend
 
 Open a second terminal at the repository root:
@@ -444,7 +456,6 @@ See [Testing](#testing) for automated tests and validation commands.
 
 ### Additional developer documentation
 
-- [CSC 190 development and feature reference](docs/development-reference.md) — detailed original setup instructions, workspace controls, mock sessions, board roles, external owners, and sprint contributions.
 - [Item history](docs/AT-57-item-history.md)
 - [Multiple owners](docs/AT-60-multiple-owners.md)
 - [Application administration](docs/AT-90-app-administration.md)
@@ -485,6 +496,32 @@ npm --prefix frontend test
 npm --prefix frontend run lint
 npm --prefix frontend run build
 ```
+
+### Test different board roles
+
+Use the **Sample Office Renovation** board (`project-2`) to verify role-specific behavior:
+
+| Mock user ID | Board role |
+| --- | --- |
+| `user-2` | Admin |
+| `user-1` | Editor |
+| `user-3` | Viewer |
+
+Stop the backend before switching accounts. In Windows Command Prompt, from the repository root with the virtual environment active:
+
+```bat
+set APP_MODE=mock
+set MOCK_USER_ID=user-2
+python -m uvicorn app.main:app --app-dir backend --reload
+```
+
+On macOS/Linux:
+
+```bash
+APP_MODE=mock MOCK_USER_ID=user-2 python -m uvicorn app.main:app --app-dir backend --reload
+```
+
+Replace `user-2` with the desired mock user ID, then sign in again. Restarting the backend resets in-memory data and sessions. These roles apply to the specified sample board, not necessarily every board.
 
 ### Existing test documentation
 
