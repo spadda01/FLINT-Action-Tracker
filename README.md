@@ -16,6 +16,51 @@ The application provides project and team boards where users can create and orga
 
 During CSC 190, the team developed a working application using synthetic data and in-memory mock storage. CSC 191 will build on this foundation with remaining backlog features, including meeting tools, reporting, external integrations, and production readiness.
 
+## Application Preview
+
+The following screenshots show the working CSC 190 application in mock mode using synthetic data.
+
+### Dashboard
+
+Access project and team boards from a shared dashboard.
+
+![FLINT Action Tracker dashboard](docs/images/dashboard.png)
+
+### Board Workspace
+
+Organize action items into sections and manage owners, targets, priorities, statuses, and attention flags.
+
+![Action-item board workspace](docs/images/board-workspace.png)
+
+### Additional Features
+
+<table>
+  <tr>
+    <th width="50%">Mock Sign-in</th>
+    <th width="50%">Create Action Item</th>
+  </tr>
+  <tr>
+    <td><a href="docs/images/sign-in.png"><img src="docs/images/sign-in.png" alt="Mock sign-in page" width="100%"></a></td>
+    <td><a href="docs/images/create-item.png"><img src="docs/images/create-item.png" alt="Create action item dialog" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td>Access the development application using a synthetic account.</td>
+    <td>Create an action item and assign its details.</td>
+  </tr>
+  <tr>
+    <th>Item History</th>
+    <th>Board Settings</th>
+  </tr>
+  <tr>
+    <td><a href="docs/images/item-history.png"><img src="docs/images/item-history.png" alt="Action item change history" width="100%"></a></td>
+    <td><a href="docs/images/board-settings.png"><img src="docs/images/board-settings.png" alt="Board settings dialog" width="100%"></a></td>
+  </tr>
+  <tr>
+    <td>Review recorded changes to an action item.</td>
+    <td>Manage board configuration and permissions.</td>
+  </tr>
+</table>
+
 ## Run the integrated application
 
 Use `frontend/` for the shared dashboard, board sidebar, board creation, and action-item workspace. The board workspace uses Max’s `Action_Tracker/` section-table layout with shared backend data and the existing status, target, and priority services. `Action_Tracker/` and `Project_Board/` are standalone reference apps; starting their dev servers does not launch the integrated app.
