@@ -101,6 +101,50 @@ Organize action items into sections and manage owners, targets, priorities, stat
   </tr>
 </table>
 
+## System Architecture
+
+### Current architecture — CSC 190
+
+The working application uses a React frontend and a Python FastAPI backend. During local development, Vite proxies API requests to the backend. Backend routes apply authentication, board permissions, validation, and business logic before accessing mock repositories and services.
+
+```mermaid
+flowchart TD
+    U["User / Web browser"] --> UI["React + TypeScript frontend"]
+    UI <-->|"/api requests and responses"| V["Vite development proxy"]
+    V <-->|"HTTP — port 8000"| API["FastAPI backend"]
+    API --> AUTH["Mock authentication and board access checks"]
+    API --> LOGIC["Application services and validation"]
+    AUTH --> MOCK["In-memory mock data and sessions"]
+    LOGIC --> MOCK
+    LOGIC --> ADAPTER["Mock directory adapters"]
+    ADAPTER --> DATA["Synthetic projects, employees, groups and companies"]
+    UI <--> LOCAL["Browser preferences"]
+```
+
+The current mock data is reset when the backend restarts. Browser preferences such as section collapse state are stored separately in the browser.
+
+### Proposed production architecture — CSC 191
+
+The following diagram represents the intended integration boundaries, not an operational deployment. Hosting and the final division of responsibilities between Azure and Palantir Foundry remain subject to client approval and technical validation.
+
+```mermaid
+flowchart TD
+    U["FLINT employee"] --> UI["React + TypeScript web application"]
+    U -.-> ID["Microsoft Entra ID"]
+    UI -.->|"Sign-in integration"| ID
+    UI <-->|"Authenticated API requests"| API["Application API / business logic"]
+    API -.->|"Identity and token validation"| ID
+    API -.-> DB[("PostgreSQL — persistent storage")]
+    API -.-> F["Palantir Foundry — client data integration"]
+    API -.-> E["Egnyte — document storage"]
+    HOST["Microsoft Azure — potential hosting"] -.-> UI
+    HOST -.-> API
+```
+
+Solid arrows show the intended core application communication; dashed arrows show proposed integrations or hosting relationships that require implementation or confirmation. Production authentication, data persistence, hosting, and external service connections are planned work, not completed functionality.
+
+**Implementation references:** [Vite proxy configuration](frontend/vite.config.ts), [FastAPI entry point](backend/app/main.py), and [adapter interfaces](backend/app/adapters/interfaces.py).
+
 ## Run the integrated application
 
 Use `frontend/` for the shared dashboard, board sidebar, board creation, and action-item workspace. The board workspace uses Max’s `Action_Tracker/` section-table layout with shared backend data and the existing status, target, and priority services. `Action_Tracker/` and `Project_Board/` are standalone reference apps; starting their dev servers does not launch the integrated app.
