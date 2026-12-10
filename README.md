@@ -145,6 +145,155 @@ Solid arrows show the intended core application communication; dashed arrows sho
 
 **Implementation references:** [Vite proxy configuration](frontend/vite.config.ts), [FastAPI entry point](backend/app/main.py), and [adapter interfaces](backend/app/adapters/interfaces.py).
 
+## Entity Relationship Diagram (ERD)
+
+The following is a proposed logical relational model for CSC 191, derived from the existing CSC 190 backend schemas and mock repositories. It is not an implemented PostgreSQL schema or a migration specification. Directory entities may ultimately be supplied by FLINT systems rather than stored locally.
+
+```mermaid
+erDiagram
+    PROJECT |o..o{ BOARD : "optionally links to"
+    BOARD ||--o{ SECTION : contains
+    BOARD ||--o{ BOARD_STATUS : defines
+    BOARD ||--o{ ACTION_ITEM : tracks
+    SECTION ||..o{ ACTION_ITEM : organizes
+    BOARD_STATUS ||..o{ ACTION_ITEM : classifies
+    ACTION_ITEM ||--o{ ITEM_OWNER : assigns
+    EMPLOYEE |o..o{ ITEM_OWNER : "optionally identifies"
+    COMPANY |o..o{ ITEM_OWNER : "optionally represents"
+    ACTION_ITEM ||--o{ ITEM_HISTORY : records
+    USER_ACCOUNT ||..o{ ITEM_HISTORY : authors
+    ACTION_ITEM ||--o{ ITEM_ARCHIVE : archives
+    USER_ACCOUNT ||..o{ ITEM_ARCHIVE : archives
+    EMPLOYEE ||..o| USER_ACCOUNT : identifies
+    BOARD ||--o{ BOARD_MEMBER : grants
+    USER_ACCOUNT ||--o{ BOARD_MEMBER : receives
+    BOARD ||--o{ BOARD_GROUP : permits
+    DIRECTORY_GROUP ||--o{ BOARD_GROUP : accesses
+    DIRECTORY_GROUP ||--o{ GROUP_MEMBER : contains
+    EMPLOYEE ||--o{ GROUP_MEMBER : joins
+    BOARD ||--o{ BOARD_COLUMN : configures
+
+    PROJECT {
+        string id PK
+        string name
+    }
+    BOARD {
+        string id PK
+        string project_id FK "nullable"
+        string name
+        string type
+        string egnyte_folder_url
+        timestamp created_at
+        boolean is_archived
+        boolean editors_can_manage_sections
+        boolean editors_can_manage_statuses
+    }
+    SECTION {
+        string board_id PK, FK
+        string id PK
+        string name
+        int display_order
+    }
+    BOARD_STATUS {
+        string board_id PK, FK
+        string name PK
+        int display_order
+    }
+    ACTION_ITEM {
+        string board_id PK, FK
+        int id PK
+        string section_id FK
+        string status_name FK
+        string title
+        string priority
+        jsonb target
+        date hard_date "nullable"
+        boolean attention
+        int display_order
+    }
+    ITEM_OWNER {
+        string id PK
+        string board_id FK
+        int item_id FK
+        string name
+        boolean is_external
+        string employee_id FK "nullable"
+        string organization_id FK "nullable"
+    }
+    EMPLOYEE {
+        string id PK
+        string name
+        string department
+        boolean active
+    }
+    COMPANY {
+        string id PK
+        string name
+    }
+    USER_ACCOUNT {
+        string id PK
+        string employee_id FK, UK
+    }
+    ITEM_HISTORY {
+        string id PK
+        string board_id FK
+        int item_id FK
+        string actor_id FK
+        timestamp changed_at
+        string field
+        jsonb old_value
+        jsonb new_value
+    }
+    ITEM_ARCHIVE {
+        string id PK
+        string board_id FK
+        int item_id FK
+        string archived_by FK
+        timestamp archived_at
+        string reason
+        boolean is_archived
+        string restored_by FK "nullable"
+        timestamp restored_at "nullable"
+    }
+    BOARD_MEMBER {
+        string board_id PK, FK
+        string user_id PK, FK
+        string role
+    }
+    DIRECTORY_GROUP {
+        string id PK
+        string name
+    }
+    BOARD_GROUP {
+        string board_id PK, FK
+        string group_id PK, FK
+    }
+    GROUP_MEMBER {
+        string group_id PK, FK
+        string employee_id PK, FK
+    }
+    BOARD_COLUMN {
+        string board_id PK, FK
+        string column_id PK
+        boolean visible
+        int display_order
+    }
+```
+
+### Relationship and design notes
+
+- Project and team boards share a common structure; a board may exist without a linked project.
+- Action-item IDs are currently unique only within a board. The proposed composite key `(board_id, id)` preserves that behavior. Owner, history, and archive references must include both fields.
+- Sections and statuses belong to a board. Proposed composite foreign keys `(board_id, section_id)` and `(board_id, status_name)` prevent cross-board references. Current mock items store section and status names rather than relational foreign keys.
+- An action item may have multiple owners, including unlinked free-text owners. Employee and company references are optional; company links are permitted only for external owners.
+- Board access may be granted directly or through directory groups. Roles are assigned per user and board; the proposed BOARD_MEMBER relation represents direct grants or per-user role records, with group-derived access resolved separately. The exact persistence strategy for role overrides and directory synchronization remains to be finalized.
+- Change history stores the actor, timestamp, field, and old/new JSON values. Archive records preserve the item and the reason for archival, and may record restoration; archived items must retain their identity and history.
+- Targets support text or dates. A proposed JSONB representation can preserve both forms; the final database encoding and validation constraints are subject to implementation.
+- Explicit ordering fields, surrogate owner/archive keys, and normalized membership tables are proposed database design choices, not existing database columns. Browser-only preferences and transient sessions are excluded.
+- The diagram focuses on the current core domain. CSC 191 features such as attachments, comments, meetings, and notifications will extend the model as their requirements are finalized. Project-team allocation, administrative audit events, and separate status-history storage are also outside this overview.
+
+**Source models:** [Action items and owners](backend/app/schemas/action_item.py), [target values](backend/app/schemas/action_items.py), [boards and members](backend/app/schemas/boards.py), [board records](backend/app/schemas/board.py), [employee records](backend/app/schemas/employee.py), [item history](backend/app/schemas/item_history.py), [sections](backend/app/adapters/board_sections.py), [item storage and archiving](backend/app/adapters/mock_action_items.py), [column configuration](backend/app/adapters/mock_board_columns.py), [board access](backend/app/services/board_access.py), [board roles](backend/app/services/board_roles.py), and [status configuration](backend/app/services/status_service.py).
+
 ## Run the integrated application
 
 Use `frontend/` for the shared dashboard, board sidebar, board creation, and action-item workspace. The board workspace uses Max’s `Action_Tracker/` section-table layout with shared backend data and the existing status, target, and priority services. `Action_Tracker/` and `Project_Board/` are standalone reference apps; starting their dev servers does not launch the integrated app.
