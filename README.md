@@ -440,16 +440,7 @@ Use the integrated `frontend/` application, not the standalone `Action_Tracker/`
 
 Create a feature branch for each Jira task, make and test changes, then open a pull request for team review before merging. Keep real client data, credentials, and local environment files out of version control.
 
-### 5. Validation
-
-Run from the repository root with the backend virtual environment active:
-
-```bash
-python -m pytest backend/tests -q -o pythonpath=backend
-npm --prefix frontend test
-npm --prefix frontend run lint
-npm --prefix frontend run build
-```
+See [Testing](#testing) for automated tests and validation commands.
 
 ### Additional developer documentation
 
@@ -459,3 +450,57 @@ npm --prefix frontend run build
 - [Application administration](docs/AT-90-app-administration.md)
 - [Existing testing documentation](docs/testing/)
 
+## Testing
+
+> **CSC 191 Placeholder:** The formal testing plan, integration and system testing procedures, client acceptance criteria, and final test results will be documented during CSC 191. The following instructions describe the current CSC 190 testing workflow.
+
+### Current testing approach
+
+| Area | Tools / approach | Purpose |
+| --- | --- | --- |
+| Backend | pytest, HTTPX | Verify API behavior, business rules, permissions, validation, and error handling using mock data |
+| Frontend | Vitest, React Testing Library | Verify component behavior, user interactions, and application states |
+| Code quality | ESLint, TypeScript, Vite build | Check frontend code quality, types, and build compatibility |
+| Manual testing | Local application in mock mode | Verify end-to-end user workflows, accessibility controls, and visible error states |
+
+### Run automated tests and validation
+
+Run the following commands from the repository root after installing backend and frontend dependencies. Activate the backend virtual environment before running the Python command.
+
+**Backend tests:**
+
+```bash
+python -m pytest backend/tests -q -o pythonpath=backend
+```
+
+**Frontend tests:**
+
+```bash
+npm --prefix frontend test
+```
+
+**Lint and build checks:**
+
+```bash
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+### Existing test documentation
+
+- [Sprint 1–2 acceptance audit](docs/testing/sprint-1-2-acceptance-audit.md)
+- [Team board test results (AT-37)](docs/testing/AT-37-team-board-test-results.md)
+- [Status test results (AT-68)](docs/testing/AT-68-status-test-results.md)
+- [Board roles test results (AT-88)](docs/testing/AT-88-board-roles-test-results.md)
+- [All testing documentation](docs/testing/)
+
+These reports document historical test runs and are not a certification of the current commit. Run the automated checks again after application changes.
+
+### Planned CSC 191 testing
+
+- Regression testing for existing features and newly implemented user stories.
+- Integration testing for persistent storage, authentication, and external services once available.
+- End-to-end testing of complete board, meeting, import, and personal workspace workflows.
+- Accessibility, performance, security, and client acceptance testing.
+
+Detailed test cases, acceptance criteria, and results are to be completed during CSC 191.
