@@ -16,6 +16,46 @@ The application provides project and team boards where users can create and orga
 
 During CSC 190, the team developed a working application using synthetic data and in-memory mock storage. CSC 191 will build on this foundation with remaining backlog features, including meeting tools, reporting, external integrations, and production readiness.
 
+## Key Features
+
+The following features are available in the CSC 190 development application:
+
+- **Shared boards:** Create and access project and team boards through a centralized dashboard.
+- **Action-item management:** Create and edit items, assign internal and external owners, and manage priorities, targets, hard dates, and statuses.
+- **Workspace organization:** Create, rename, reorder, and collapse sections; move action items between sections; and customize visible columns.
+- **Search and filtering:** Find action items, filter by priority or attention, hide completed items, and sort by target or priority.
+- **Meeting preparation:** Flag items requiring attention and reset attention flags at the start of a new week.
+- **Change history and archiving:** Review recorded changes, archive items with a reason, and restore archived items without deleting their history.
+- **Board permissions:** Enforce administrator, editor, and viewer roles with configurable board settings.
+- **Mock authentication:** Use synthetic accounts and session-based access for local development.
+
+## Technology Stack
+
+### Current development stack
+
+| Layer | Technology | Purpose |
+| --- | --- | --- |
+| Frontend | React, TypeScript | Interactive user interface and board workspace |
+| Frontend tooling | Vite, Node.js, npm | Local development, dependency management, and production builds |
+| Backend | Python, FastAPI, Uvicorn | REST API and application services |
+| Data validation | Pydantic | Backend request and response validation |
+| Development storage | In-memory mock repositories | Synthetic data for development without live client systems |
+| Testing | pytest, HTTPX, Vitest, React Testing Library | Backend API and frontend component testing |
+| Code quality | ESLint, TypeScript compiler | Frontend linting and type checking |
+| Collaboration | Git, GitHub, Jira | Version control, pull requests, and sprint planning |
+
+### Planned production technologies and integrations
+
+| Technology | Intended role | Status |
+| --- | --- | --- |
+| PostgreSQL | Persistent application data | Planned |
+| Microsoft Entra ID | FLINT employee authentication | Pending client configuration and authorization |
+| Microsoft Azure | Potential application hosting | Pending client approval and deployment decisions |
+| Palantir Foundry | Target client platform integration | Planned; architecture to be validated |
+| Egnyte | Document and attachment storage integration | Planned |
+
+> The current application uses mock storage and authentication. Production persistence, live integrations, and hosting are not yet represented as completed deployments.
+
 ## Application Preview
 
 The following screenshots show the working CSC 190 application in mock mode using synthetic data.
