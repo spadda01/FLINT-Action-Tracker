@@ -308,7 +308,7 @@ erDiagram
 
 The following roadmap covers Sprints 5–8 and is based on the Jira backlog exported December 9, 2026. Milestones follow the existing sprint assignments. Each sprint is planned as a two-week development cycle; exact calendar dates will be confirmed in CSC 191.
 
-Estimates are team planning targets approved for this README, using the convention of one story point per estimated development hour. They account for AI-assisted coding, reuse of existing components and services, debugging, and testing. They are proposed backlog estimates rather than values already recorded in Jira, and are subject to refinement as implementation and client integration requirements become clearer. Parent-story estimates include their subtasks to avoid double counting.
+Estimates are team planning targets approved for this README, using the convention of one story point per estimated development hour. They account for implementation, reuse of existing components and services, debugging, and testing. They are proposed backlog estimates rather than values already recorded in Jira, and are subject to refinement as implementation and client integration requirements become clearer. Parent-story estimates include their subtasks to avoid double counting.
 
 | Sprint | Key milestone | User stories | Estimated points / hours | Average hours per teammate |
 | --- | --- | ---: | ---: | ---: |
